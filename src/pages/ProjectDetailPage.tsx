@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { ArrowLeft, FolderKanban } from 'lucide-react';
 
 import { getProjectDetail } from '../services/projects';
+import { listInspectionsByProject, type InspectionRow } from '../services/inspections';
 import type { ProjectDetail } from '../types/projects';
 import PageHeader from '../components/ui/PageHeader';
 import StatusBadge from '../components/ui/StatusBadge';
@@ -17,7 +18,8 @@ import RecommendationPanel from '../components/projects/RecommendationPanel';
 export default function ProjectDetailPage() {
   const { id }     = useParams<{ id: string }>();
   const navigate   = useNavigate();
-  const [detail, setDetail]   = useState<ProjectDetail | null>(null);
+  const [detail, setDetail]           = useState<ProjectDetail | null>(null);
+  const [inspections, setInspections] = useState<InspectionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
 
@@ -29,6 +31,9 @@ export default function ProjectDetailPage() {
       .then(setDetail)
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
+    listInspectionsByProject(id)
+      .then(setInspections)
+      .catch(() => setInspections([]));
   }, [id]);
 
   if (loading) {
@@ -116,7 +121,7 @@ export default function ProjectDetailPage() {
         title="Recent Inspections"
         subtitle={`${detail.milestones.length} milestone${detail.milestones.length !== 1 ? 's' : ''} on record`}
       >
-        <InspectionPreview inspections={[]} />
+        <InspectionPreview inspections={inspections} />
       </DashboardSection>
 
       <DashboardSection title="Safety Status" subtitle="Hazard reports and risk monitoring">

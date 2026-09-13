@@ -52,6 +52,7 @@ Deno.serve(withCors(async (req) => {
           title,
           detail:           detail || null,
           stop_work_issued: stopWorkIssued ?? false,
+          created_by:       user.id,
         })
         .select()
         .single()
@@ -68,13 +69,11 @@ Deno.serve(withCors(async (req) => {
     }
 
     // C-9: Close a corrective action — requires verification ─────────────────
+    // completed_by/verified_by are set server-side by a database trigger from
+    // the caller's identity (not from this function), which also rejects the
+    // close if the caller is the same person recorded as created_by.
     if (action === 'close') {
-      const {
-        correctiveActionId,
-        verificationEvidence,
-        verificationNotes,
-        // verifiedBy is always set to the authenticated user — client cannot override
-      } = body
+      const { correctiveActionId, verificationEvidence, verificationNotes } = body
 
       if (!correctiveActionId) {
         return new Response(
@@ -94,11 +93,7 @@ Deno.serve(withCors(async (req) => {
         .from('corrective_actions')
         .update({
           status:                'closed',
-          completed_by:          user.id,
-          completed_at:          new Date().toISOString(),
           verification_evidence: verificationEvidence,
-          verified_by:           user.id,           // server-side — cannot be spoofed
-          verified_at:           new Date().toISOString(),
           verification_notes:    verificationNotes ?? null,
         })
         .eq('id', correctiveActionId)

@@ -29,14 +29,17 @@ Deno.serve(withCors(async (req) => {
       )
     }
 
-    // Check if user is admin
+    // Check if user is admin — consistent with create-personnel/grant-module-edit:
+    // is_platform_owner OR role_code in the super-admin tier, not is_platform_owner alone.
     const { data: profile } = await supabase
       .from('user_profiles')
-      .select('is_platform_owner')
+      .select('is_platform_owner, role_code')
       .eq('id', user.user.id)
       .single()
 
-    if (!profile?.is_platform_owner) {
+    const isAuthorized = profile?.is_platform_owner === true ||
+      ['platform_owner', 'super_admin'].includes(profile?.role_code ?? '')
+    if (!isAuthorized) {
       return new Response(
         JSON.stringify([]),
         { headers: { 'Content-Type': 'application/json' } }

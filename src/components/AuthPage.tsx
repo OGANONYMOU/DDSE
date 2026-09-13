@@ -881,7 +881,7 @@ export default function AuthPage({
         </div>
         </div>{/* end card wrapper */}
 
-        <DevAccessPanel onAuthenticated={onAuthenticated} />
+        {import.meta.env.DEV && <DevAccessPanel onAuthenticated={onAuthenticated} />}
 
       </div>{/* end content column */}
     </div>

@@ -13,8 +13,10 @@ const SUPABASE_URL     = Deno.env.get('SUPABASE_URL')             ?? ''
 const ANON_KEY          = Deno.env.get('SUPABASE_ANON_KEY')        ?? ''
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 
+// Kept in sync with src/lib/supabase.ts's serviceNumberToEmail — `.local` is
+// an RFC 6761 reserved TLD that Supabase Auth's hosted project rejects.
 function serviceNumberToEmail(serviceNumber: string) {
-  return `${serviceNumber.trim().toLowerCase()}@ddse.local`
+  return `${serviceNumber.trim().toLowerCase()}@internal.ddse.app`
 }
 
 function generateTemporaryPassword() {
@@ -113,6 +115,12 @@ Deno.serve(withCors(async (req: Request) => {
     if (updateError) {
       return new Response(JSON.stringify({ error: updateError.message }), { status: 500, headers: { 'Content-Type': 'application/json' } })
     }
+
+    await adminClient.from('audit_logs').insert({
+      action: 'personnel.registered', actor_id: callerAuth.user.id,
+      entity_type: 'user_profile', entity_id: userId,
+      metadata: { serviceNumber, roleCode },
+    })
 
     return new Response(
       JSON.stringify({ success: true, userId, serviceNumber, temporaryPassword }),

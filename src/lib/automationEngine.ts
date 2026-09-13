@@ -8,8 +8,18 @@
 
 import { MOCK_INSPECTIONS, MOCK_HAZARD_ASSESSMENTS, MOCK_REPORTS } from './mock-data';
 import { eventBus } from './eventBus';
-import { logAuditEvent } from '../services/auditLogger';
 import type { RoleCode } from './rbac';
+
+// These built-in rules evaluate hardcoded mock data (MOCK_INSPECTIONS etc.),
+// not real Supabase records — they exist to drive the System Health page's
+// live event feed, not as a genuine compliance-monitoring system yet. They
+// used to also call logAuditEvent() on every match, which wrote fabricated
+// findings into the real, persisted audit_logs table on every app boot
+// (auto-007 matches unconditionally). That has been removed: audit_logs is
+// a tamper-evident record of real platform actions, and rules driven by
+// fake data must never write to it. Wiring these rules to real Supabase
+// queries (so they can safely resume writing real audit entries) is tracked
+// as a follow-up, not done here.
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -75,16 +85,13 @@ export const AUTOMATION_RULES: AutomationRule[] = [
       );
       return overdue.length > 0;
     },
-    action: (ctx) => {
+    action: () => {
       const overdue = MOCK_INSPECTIONS.filter((i) => i.status === 'in_progress');
       eventBus.emit('approval.overdue', {
         entityType:   'inspection',
         entityId:     overdue[0]?.id ?? 'unknown',
         assignedRole: 'inspection_officer' as RoleCode,
         hoursOverdue: 720,
-      });
-      void logAuditEvent('inspection.submitted', {
-        metadata: { automation: 'auto-001', overdueCount: overdue.length, triggeredAt: ctx.triggeredAt },
       });
     },
   },
@@ -100,14 +107,11 @@ export const AUTOMATION_RULES: AutomationRule[] = [
       const avg = approved.reduce((s, i) => s + i.score, 0) / approved.length;
       return avg < 70;
     },
-    action: (ctx) => {
+    action: () => {
       const approved = MOCK_INSPECTIONS.filter((i) => i.status === 'approved');
       const avg      = approved.reduce((s, i) => s + i.score, 0) / (approved.length || 1);
       eventBus.emit('compliance.threshold_breached', {
         projectId: 'platform-wide', score: Math.round(avg), threshold: 70, module: 'all',
-      });
-      void logAuditEvent('inspection.submitted', {
-        metadata: { automation: 'auto-002', avgScore: Math.round(avg), triggeredAt: ctx.triggeredAt },
       });
     },
   },
@@ -127,7 +131,7 @@ export const AUTOMATION_RULES: AutomationRule[] = [
                Date.now() - new Date(h.createdAt).getTime() > threshold
       );
     },
-    action: (ctx) => {
+    action: () => {
       const critical = MOCK_HAZARD_ASSESSMENTS.filter(
         (h) => h.riskLevel === 'CRITICAL' && h.workflowStatus !== 'closed'
       );
@@ -138,9 +142,6 @@ export const AUTOMATION_RULES: AutomationRule[] = [
           escalatedTo: 'commander' as RoleCode,
         });
       }
-      void logAuditEvent('hazard.escalated', {
-        metadata: { automation: 'auto-003', count: critical.length, triggeredAt: ctx.triggeredAt },
-      });
     },
   },
 
@@ -156,7 +157,7 @@ export const AUTOMATION_RULES: AutomationRule[] = [
       }
       return Object.values(freq).some((count) => count >= 3);
     },
-    action: (ctx) => {
+    action: () => {
       const freq: Record<string, number> = {};
       for (const h of MOCK_HAZARD_ASSESSMENTS) {
         freq[h.category] = (freq[h.category] ?? 0) + 1;
@@ -166,9 +167,6 @@ export const AUTOMATION_RULES: AutomationRule[] = [
         component: 'safety',
         severity:  'warning',
         reason:    `Recurring hazard patterns: ${recurring.map(([k, v]) => `${k} (×${v})`).join(', ')}`,
-      });
-      void logAuditEvent('hazard.escalated', {
-        metadata: { automation: 'auto-004', patterns: recurring, triggeredAt: ctx.triggeredAt },
       });
     },
   },
@@ -181,16 +179,12 @@ export const AUTOMATION_RULES: AutomationRule[] = [
     description: 'Alerts when more than 3 reports are pending review for 72+ hours',
     trigger: 'schedule_daily', enabled: true, runCount: 0,
     condition: () => MOCK_REPORTS.filter((r) => r.status === 'pending_review').length > 3,
-    action: (ctx) => {
-      const pending = MOCK_REPORTS.filter((r) => r.status === 'pending_review');
+    action: () => {
       eventBus.emit('approval.required', {
         entityType:   'report',
         entityId:     'batch',
         assignedRole: 'director' as RoleCode,
         slaHours:     24,
-      });
-      void logAuditEvent('report.submitted', {
-        metadata: { automation: 'auto-005', pendingCount: pending.length, triggeredAt: ctx.triggeredAt },
       });
     },
   },
@@ -204,14 +198,7 @@ export const AUTOMATION_RULES: AutomationRule[] = [
       const now  = new Date();
       return now.getDate() === 1; // First day of month
     },
-    action: async (ctx) => {
-      await logAuditEvent('report.submitted', {
-        metadata: {
-          automation:  'auto-006',
-          reportType:  'monthly_compliance_summary',
-          generatedAt: ctx.triggeredAt,
-        },
-      });
+    action: () => {
       eventBus.emit('automation.rule_triggered', {
         ruleId:   'auto-006',
         ruleName: 'Monthly Compliance Summary',
@@ -227,7 +214,7 @@ export const AUTOMATION_RULES: AutomationRule[] = [
     description: 'Performs a system health assessment when the platform starts',
     trigger: 'on_startup', enabled: true, runCount: 0,
     condition: () => true,
-    action: async (ctx) => {
+    action: () => {
       const criticalHazards = MOCK_HAZARD_ASSESSMENTS.filter((h) => h.riskLevel === 'CRITICAL').length;
       if (criticalHazards > 0) {
         eventBus.emit('system.health_degraded', {
@@ -236,9 +223,6 @@ export const AUTOMATION_RULES: AutomationRule[] = [
           reason:    `${criticalHazards} critical unmitigated hazard${criticalHazards > 1 ? 's' : ''} detected on startup`,
         });
       }
-      await logAuditEvent('system.config_changed', {
-        metadata: { automation: 'auto-007', startupCheck: true, triggeredAt: ctx.triggeredAt },
-      });
     },
   },
 ];

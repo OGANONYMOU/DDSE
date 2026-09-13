@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDebounce } from '../hooks/useDebounce';
-import { FileBarChart2, Search, Plus, Download, Archive } from 'lucide-react';
+import { FileBarChart2, Search, Plus, Download, Archive, X, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '../components/ui/PageHeader';
-import { listReports } from '../services/reports';
+import { listReports, createReport, submitReport } from '../services/reports';
 import { approveReport, declineReport } from '../services/reports';
 import { supabase } from '../lib/supabase';
-import type { Report, ReportStatus, ReportType } from '../types/reports';
+import type { Report, ReportStatus, ReportType, ReportClassification } from '../types/reports';
 import { CLASSIFICATION_COLORS } from '../constants/app';
 import { useAuth } from '../context/AuthContext';
 import { isAdminOrAbove } from '../lib/rbac';
@@ -55,6 +55,15 @@ const TYPE_FILTERS: TypeFilter[] = [
   'Operational Readiness Summary',
 ];
 
+const REPORT_TYPES: ReportType[] = TYPE_FILTERS.slice(1) as ReportType[];
+const CLASSIFICATIONS: ReportClassification[] = ['UNCLASSIFIED', 'RESTRICTED', 'CONFIDENTIAL', 'SECRET', 'TOP_SECRET'];
+
+const emptyDraft = {
+  title: '', type: 'Inspection Report' as ReportType, directorateCode: '',
+  classification: 'UNCLASSIFIED' as ReportClassification, projectName: '',
+  executiveSummary: '', safetyFindings: '', recommendations: '',
+};
+
 export default function ReportsPage() {
   const navigate = useNavigate();
   const [search,      setSearch]      = useState('');
@@ -70,6 +79,57 @@ export default function ReportsPage() {
   const { user } = useAuth();
   // Mirrors the `reports_update` RLS policy — anyone the DB actually lets approve/decline.
   const isApprover = isAdminOrAbove(user.roleCode, user.isPlatformOwner);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [draft, setDraft]           = useState(emptyDraft);
+  const [creating, setCreating]     = useState<'draft' | 'submit' | null>(null);
+
+  async function refresh() {
+    const fresh = await listReports({
+      search: debouncedSearch || undefined,
+      type:   typeF   === 'all' ? undefined : typeF,
+      status: statusF === 'all' ? undefined : statusF,
+    });
+    setAllReports(fresh);
+  }
+
+  async function handleCreate(thenSubmit: boolean) {
+    if (!draft.title.trim()) { toast.error('Enter a report title.'); return; }
+    if (!draft.directorateCode.trim()) { toast.error('Enter a directorate code.'); return; }
+
+    setCreating(thenSubmit ? 'submit' : 'draft');
+    try {
+      const created = await createReport({
+        type:             draft.type,
+        title:            draft.title.trim(),
+        projectId:        null,
+        projectName:      draft.projectName.trim() || null,
+        projectCode:      null,
+        directorateCode:  draft.directorateCode.trim().toUpperCase(),
+        classification:   draft.classification,
+        status:           'draft',
+        executiveSummary: draft.executiveSummary.trim() || null,
+        safetyFindings:   draft.safetyFindings.split('\n').map((s) => s.trim()).filter(Boolean),
+        recommendations:  draft.recommendations.split('\n').map((s) => s.trim()).filter(Boolean),
+        generatedBy:      user.id,
+        generatedByName:  user.fullName || user.email || null,
+        reviewNote:       null,
+      }, user.id);
+
+      if (thenSubmit) {
+        await submitReport(created.id, user.id);
+      }
+
+      toast.success(thenSubmit ? 'Report submitted for review.' : 'Report saved as draft.');
+      setCreateOpen(false);
+      setDraft(emptyDraft);
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not create report.');
+    } finally {
+      setCreating(null);
+    }
+  }
 
   useEffect(() => {
     setLoading(true);
@@ -114,7 +174,8 @@ export default function ReportsPage() {
   function toggleSelect(id: string) {
     setSelected((prev) => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
@@ -144,7 +205,7 @@ export default function ReportsPage() {
               type="button"
               onClick={() => {
                 if (isApprover) exportReportsToCsv(selected.size > 0 ? allReports.filter((r) => selected.has(r.id)) : allReports);
-                else navigate('/reports/create');
+                else setCreateOpen(true);
               }}
               className="flex items-center gap-2 rounded-lg border border-sky-500/25 bg-sky-500/10 px-4 py-2 text-[11px] font-black uppercase tracking-wider text-sky-300 transition hover:bg-sky-500/15">
               {isApprover ? <Download className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {isApprover ? 'Export Report' : 'Generate Report'}
@@ -339,6 +400,105 @@ export default function ReportsPage() {
       <p className="text-right text-[10px] font-mono text-slate-600 uppercase">
         Showing {allReports.length} reports
       </p>
+
+      {createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-md">
+          <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-sky-500/30 bg-[#040810] p-6 shadow-2xl">
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-sky-500" />
+
+            <div className="flex items-center justify-between border-b border-slate-800/60 pb-4">
+              <div className="flex items-center gap-2 text-sky-400">
+                <FileBarChart2 className="h-4 w-4" />
+                <h4 className="text-xs font-black uppercase tracking-widest">Generate Report</h4>
+              </div>
+              <button type="button" onClick={() => { setCreateOpen(false); setDraft(emptyDraft); }} className="rounded-lg bg-slate-900 p-1.5 text-slate-400 hover:text-white">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-3">
+              <input
+                placeholder="Report title *"
+                value={draft.title}
+                onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-sky-500/40 focus:outline-none"
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={draft.type}
+                  onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value as ReportType }))}
+                  className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500/40 focus:outline-none"
+                  style={{ colorScheme: 'dark' }}
+                >
+                  {REPORT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+                <select
+                  value={draft.classification}
+                  onChange={(e) => setDraft((d) => ({ ...d, classification: e.target.value as ReportClassification }))}
+                  className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500/40 focus:outline-none"
+                  style={{ colorScheme: 'dark' }}
+                >
+                  {CLASSIFICATIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <input
+                  placeholder="Directorate code *"
+                  value={draft.directorateCode}
+                  onChange={(e) => setDraft((d) => ({ ...d, directorateCode: e.target.value }))}
+                  className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-sky-500/40 focus:outline-none"
+                />
+                <input
+                  placeholder="Project name (optional)"
+                  value={draft.projectName}
+                  onChange={(e) => setDraft((d) => ({ ...d, projectName: e.target.value }))}
+                  className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-sky-500/40 focus:outline-none"
+                />
+              </div>
+              <textarea
+                placeholder="Executive summary"
+                rows={3}
+                value={draft.executiveSummary}
+                onChange={(e) => setDraft((d) => ({ ...d, executiveSummary: e.target.value }))}
+                className="w-full resize-none rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-sky-500/40 focus:outline-none"
+              />
+              <textarea
+                placeholder="Safety findings — one per line"
+                rows={3}
+                value={draft.safetyFindings}
+                onChange={(e) => setDraft((d) => ({ ...d, safetyFindings: e.target.value }))}
+                className="w-full resize-none rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-sky-500/40 focus:outline-none"
+              />
+              <textarea
+                placeholder="Recommendations — one per line"
+                rows={3}
+                value={draft.recommendations}
+                onChange={(e) => setDraft((d) => ({ ...d, recommendations: e.target.value }))}
+                className="w-full resize-none rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-sky-500/40 focus:outline-none"
+              />
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={creating !== null}
+                  onClick={() => void handleCreate(false)}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900 py-2.5 text-[10px] font-black uppercase text-slate-300 transition hover:border-slate-600 disabled:opacity-50"
+                >
+                  {creating === 'draft' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Save Draft
+                </button>
+                <button
+                  type="button"
+                  disabled={creating !== null}
+                  onClick={() => void handleCreate(true)}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-sky-500/15 py-2.5 text-[10px] font-black uppercase text-sky-300 transition hover:bg-sky-500/25 disabled:opacity-50"
+                >
+                  {creating === 'submit' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Submit for Review
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

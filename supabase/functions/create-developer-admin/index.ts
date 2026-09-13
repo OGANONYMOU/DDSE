@@ -13,9 +13,17 @@ Deno.serve(withCors(async (req: Request) => {
   const authHeader = req.headers.get('Authorization')
   if (!authHeader) return new Response(JSON.stringify({ error: 'Missing authorization header' }), { status: 401, headers: { 'Content-Type': 'application/json' } })
 
-  // allow either service role or a short-lived creation secret
+  // Fail closed: if neither secret is configured server-side, this function
+  // cannot authorize anyone (previously, an unset DEV_CREATION_SECRET made
+  // the check below vacuously pass for any non-empty bearer token).
+  if (!SERVICE_ROLE_KEY && !DEV_CREATION_SECRET) {
+    return new Response(JSON.stringify({ error: 'Server misconfiguration: no creation secret configured' }), { status: 500, headers: { 'Content-Type': 'application/json' } })
+  }
+
   const bearer = authHeader.replace(/^Bearer\s+/, '')
-  if (bearer !== SERVICE_ROLE_KEY && DEV_CREATION_SECRET && bearer !== DEV_CREATION_SECRET) {
+  const authorized = (SERVICE_ROLE_KEY !== '' && bearer === SERVICE_ROLE_KEY) ||
+    (DEV_CREATION_SECRET !== '' && bearer === DEV_CREATION_SECRET)
+  if (!authorized) {
     return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
   }
 
@@ -32,7 +40,7 @@ Deno.serve(withCors(async (req: Request) => {
     // Attempt to create an auth user via admin API
     let userId: string | null = null
     try {
-      // @ts-ignore runtime method may exist
+      // @ts-expect-error runtime method may exist
       const { data, error } = await (adminClient.auth as any).admin.createUser({
         email,
         password,

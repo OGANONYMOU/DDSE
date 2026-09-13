@@ -17,8 +17,15 @@ export const supabase = createClient(
   }
 );
 
+// `.local` is an RFC 6761 special-use TLD that Supabase Auth's live hosted
+// project rejects outright with `email_address_invalid` (confirmed against
+// the deployed project — no account, self-registered or admin-created,
+// could ever be created while this used `.local`). `.internal.ddse.app`
+// isn't a reserved TLD, so it passes format validation; it's never actually
+// used for mail delivery (email confirmations aren't relied on for this
+// alias scheme), so it doesn't need to resolve.
 export function serviceNumberToEmail(serviceNumber: string) {
-  return `${serviceNumber.trim().toLowerCase()}@ddse.local`;
+  return `${serviceNumber.trim().toLowerCase()}@internal.ddse.app`;
 }
 
 export function toPlatformUser(user: User | null): PlatformUser | null {

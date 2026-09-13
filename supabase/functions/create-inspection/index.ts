@@ -59,6 +59,7 @@ Deno.serve(withCors(async (req) => {
         unit_id:           payload.unitId           || null,
         subject_name:      payload.subjectName      || null,
         subject_reference: payload.subjectReference || null,
+        project_id:        payload.projectId        || null,
         status:            'draft',
         created_by:        user.id,
         template_version:  templateVersion,  // I-15: locked at creation
@@ -112,6 +113,12 @@ Deno.serve(withCors(async (req) => {
         }
       }
     }
+
+    await supabase.from('audit_logs').insert({
+      action: 'inspection.created', actor_id: user.id,
+      entity_type: 'inspection', entity_id: data.id,
+      metadata: { moduleCode: payload.moduleCode, title: payload.title },
+    })
 
     return new Response(
       JSON.stringify({ success: true, id: data.id, templateVersion }),

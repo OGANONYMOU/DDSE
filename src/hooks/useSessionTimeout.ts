@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, toPlatformUser } from '../lib/supabase';
+import { logAuditEvent } from '../services/auditLogger';
 
 const WARN_MS = 5 * 60 * 1000; // warn 5 minutes before expiry
 
@@ -67,6 +68,8 @@ export function useSessionTimeout(onExpired: () => void): SessionTimeoutState {
     if (data.session?.expires_at) {
       setExpiresAt(data.session.expires_at * 1000);
       setWarning(false);
+      const user = toPlatformUser(data.user);
+      if (user) void logAuditEvent('auth.session_extended', { actorId: user.id, actorRole: user.roleCode });
     }
   }, []);
 

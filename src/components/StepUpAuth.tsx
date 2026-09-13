@@ -7,6 +7,7 @@ import { Lock, ShieldCheck, ShieldAlert, CheckCircle2, QrCode, KeyRound } from '
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { updatePasswordAfterBootstrap } from '../lib/api';
+import { logAuditEvent } from '../services/auditLogger';
 import type { PlatformUser } from '../types/platform';
 
 interface StepUpAuthProps {
@@ -145,6 +146,8 @@ export default function StepUpAuth({ user, onComplete }: StepUpAuthProps) {
         .from('user_profiles')
         .update({ mfa_enrolled: true, mfa_required: true })
         .eq('id', user.id);
+
+      void logAuditEvent('auth.mfa_enroll', { actorId: user.id, actorRole: user.roleCode });
 
       toast.success('MFA enrollment complete. Your account is now secured.');
       setStep('complete');

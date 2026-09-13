@@ -10,6 +10,7 @@ export interface InspectionRow {
   title:              string;
   directorateCode:    string;
   status:             string;
+  scoreOverall:       number;
   createdBy:          string;
   createdAt:          string;
   updatedAt:          string;
@@ -19,16 +20,32 @@ export interface InspectionFilter {
   search?:     string;
   status?:     string | 'all';
   moduleCode?: string | 'all';
+  projectId?:  string;
+}
+
+function dbToInspectionRow(row: Record<string, unknown>): InspectionRow {
+  return {
+    id:              String(row.id),
+    moduleCode:      String(row.module_code),
+    title:           String(row.title),
+    directorateCode: String(row.directorate_code),
+    status:          String(row.status),
+    scoreOverall:    Number(row.final_score ?? 0),
+    createdBy:       String(row.created_by),
+    createdAt:       String(row.created_at),
+    updatedAt:       String(row.updated_at),
+  };
 }
 
 export async function listInspectionRows(filter: InspectionFilter = {}): Promise<InspectionRow[]> {
   let query = supabase
     .from('inspections')
-    .select('id, module_code, title, directorate_code, status, created_by, created_at, updated_at')
+    .select('id, module_code, title, directorate_code, status, final_score, created_by, created_at, updated_at')
     .order('created_at', { ascending: false });
 
   if (filter.status     && filter.status !== 'all')     query = query.eq('status', filter.status);
   if (filter.moduleCode && filter.moduleCode !== 'all') query = query.eq('module_code', filter.moduleCode);
+  if (filter.projectId) query = query.eq('project_id', filter.projectId);
   if (filter.search) {
     query = query.ilike('title', `%${filter.search}%`);
   }
@@ -36,34 +53,20 @@ export async function listInspectionRows(filter: InspectionFilter = {}): Promise
   const { data, error } = await query;
   if (error) throw error;
 
-  return (data ?? []).map((row) => ({
-    id:              String(row.id),
-    moduleCode:      String(row.module_code),
-    title:           String(row.title),
-    directorateCode: String(row.directorate_code),
-    status:          String(row.status),
-    createdBy:       String(row.created_by),
-    createdAt:       String(row.created_at),
-    updatedAt:       String(row.updated_at),
-  }));
+  return (data ?? []).map(dbToInspectionRow);
+}
+
+export async function listInspectionsByProject(projectId: string): Promise<InspectionRow[]> {
+  return listInspectionRows({ projectId });
 }
 
 export async function getInspectionRow(id: string): Promise<InspectionRow | null> {
   const { data, error } = await supabase
     .from('inspections')
-    .select('id, module_code, title, directorate_code, status, created_by, created_at, updated_at')
+    .select('id, module_code, title, directorate_code, status, final_score, created_by, created_at, updated_at')
     .eq('id', id)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
-  return {
-    id:              String(data.id),
-    moduleCode:      String(data.module_code),
-    title:           String(data.title),
-    directorateCode: String(data.directorate_code),
-    status:          String(data.status),
-    createdBy:       String(data.created_by),
-    createdAt:       String(data.created_at),
-    updatedAt:       String(data.updated_at),
-  };
+  return dbToInspectionRow(data);
 }

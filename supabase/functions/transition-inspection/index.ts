@@ -123,6 +123,21 @@ Deno.serve(withCors(async (req) => {
       })
     }
 
+    // Only the statuses with a matching entry in the frontend's AuditAction
+    // taxonomy (src/services/auditLogger.ts) are logged here, to avoid
+    // writing action strings the audit UI doesn't know how to label.
+    const auditAction = toStatus === 'submitted' ? 'inspection.submitted'
+      : toStatus === 'approved' ? 'inspection.approved'
+      : toStatus === 'rejected' ? 'inspection.rejected'
+      : null
+    if (auditAction) {
+      await supabase.from('audit_logs').insert({
+        action: auditAction, actor_id: user.id,
+        entity_type: 'inspection', entity_id: inspectionId,
+        metadata: { toStatus, hasReviewNote: Boolean(reviewNote) },
+      })
+    }
+
     return new Response(
       JSON.stringify({ success: true, status: toStatus }),
       { headers: { 'Content-Type': 'application/json' } }

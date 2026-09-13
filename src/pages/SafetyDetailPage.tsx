@@ -181,9 +181,7 @@ export default function SafetyDetailPage() {
   async function handleResolveAction(actionId: string, notes: string, evidence: string) {
     try {
       await closeCorrectiveAction(actionId, {
-        completedBy:          user.id,
         verificationEvidence: evidence,
-        verifiedBy:           user.id,
         verificationNotes:    notes,
       });
       toast.success('Corrective action resolved and verified.');

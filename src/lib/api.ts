@@ -1,6 +1,7 @@
 import { supabase, serviceNumberToEmail, sessionExpiresAt, toPlatformUser } from './supabase';
 import { checkSignInLimit, checkOtpRequestLimit, checkRegistrationLimit, formatRetryTime } from './rateLimiter';
 import { EVALUATION_TEMPLATES } from './evaluationTemplates';
+import { logAuditEvent } from '../services/auditLogger';
 import type {
   AnalyticsSummary,
   DashboardSummary,
@@ -579,6 +580,35 @@ export async function bootstrapPlatform() {
 export async function updatePasswordAfterBootstrap(password: string) {
   const { error } = await supabase.auth.updateUser({ password });
   if (error) throw error;
+  const { data } = await supabase.auth.getUser();
+  const user = toPlatformUser(data.user);
+  if (user) void logAuditEvent('auth.password_change', { actorId: user.id, actorRole: user.roleCode });
+}
+
+// General-purpose password change (Settings page) — same underlying call as
+// updatePasswordAfterBootstrap, kept as a distinctly-named export so the
+// call site reads clearly outside the step-up-auth context.
+export async function updatePassword(newPassword: string) {
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw error;
+  const { data } = await supabase.auth.getUser();
+  const user = toPlatformUser(data.user);
+  if (user) void logAuditEvent('auth.password_change', { actorId: user.id, actorRole: user.roleCode });
+}
+
+// Self-service contact-detail update. RLS + a trigger (see migration
+// 20260909130000_self_profile_update.sql) restrict a non-admin caller to
+// only ever actually changing email/phone_number on their own row —
+// anything else sent here is silently reverted server-side.
+export async function updateOwnProfile(userId: string, payload: { email?: string; phoneNumber?: string }) {
+  const { error } = await supabase
+    .from('user_profiles')
+    .update({
+      ...(payload.email !== undefined ? { email: payload.email } : {}),
+      ...(payload.phoneNumber !== undefined ? { phone_number: payload.phoneNumber } : {}),
+    })
+    .eq('id', userId);
+  if (error) throw error;
 }
 
 export async function getRegistrationFormOptions(): Promise<RegistrationFormOptions> {
@@ -703,6 +733,8 @@ export async function signIn(payload: { serviceNumber: string; password: string 
     expiresAt: sessionExpiresAt(data.session),
     user,
   };
+
+  void logAuditEvent('auth.login', { actorId: user.id, actorRole: user.roleCode });
 
   return sessionPayload;
 }
@@ -830,6 +862,11 @@ export async function updatePersonnelStatus(id: string, status: string) {
     .update({ status })
     .eq('id', id);
   if (error) throw error;
+
+  if (status === 'suspended') {
+    const { data } = await supabase.auth.getUser();
+    void logAuditEvent('personnel.suspended', { actorId: data.user?.id, entityType: 'user_profile', entityId: id });
+  }
 }
 
 export async function softDeletePersonnel(id: string) {
@@ -892,6 +929,13 @@ export async function restoreSession() {
 }
 
 export async function signOut() {
+  // Capture identity before signing out — the session (and therefore
+  // auth.uid() for the audit_logs RLS check) is gone immediately after.
+  const { data } = await supabase.auth.getUser();
+  const user = toPlatformUser(data.user);
+  if (user) {
+    await logAuditEvent('auth.logout', { actorId: user.id, actorRole: user.roleCode });
+  }
   await supabase.auth.signOut();
 }
 

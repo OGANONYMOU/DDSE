@@ -143,7 +143,9 @@ export async function flushAuditQueue(): Promise<void> {
   }
 }
 
-// Retrieve recent audit events (UI use only — falls back to mock data).
+// Retrieve recent audit events. Throws on failure rather than silently
+// substituting fabricated entries — this page's own subtitle calls it a
+// "tamper-evident record," so a query failure must be visible, not masked.
 export async function getAuditLogs(opts: {
   limit?: number;
   action?: AuditAction;
@@ -151,50 +153,27 @@ export async function getAuditLogs(opts: {
 } = {}): Promise<AuditEvent[]> {
   const limit = opts.limit ?? 50;
 
-  if (!supabaseMisconfigured) {
-    try {
-      let query = supabase
-        .from('audit_logs')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(limit);
+  let query = supabase
+    .from('audit_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit);
 
-      if (opts.action)    query = query.eq('action', opts.action);
-      if (opts.actorRole) query = query.eq('actor_role', opts.actorRole);
+  if (opts.action)    query = query.eq('action', opts.action);
+  if (opts.actorRole) query = query.eq('actor_role', opts.actorRole);
 
-      const { data, error } = await query;
-      if (!error && data) {
-        return data.map((r) => ({
-          id:         r.id,
-          action:     r.action as AuditAction,
-          actorId:    r.actor_id,
-          actorRole:  r.actor_role,
-          entityType: r.entity_type,
-          entityId:   r.entity_id,
-          metadata:   r.metadata,
-          createdAt:  new Date(r.created_at).getTime(),
-          status:     r.status,
-        }));
-      }
-    } catch {
-      // Fall through to mock data
-    }
-  }
+  const { data, error } = await query;
+  if (error) throw error;
 
-  return MOCK_AUDIT_LOGS.slice(0, limit);
+  return (data ?? []).map((r) => ({
+    id:         r.id,
+    action:     r.action as AuditAction,
+    actorId:    r.actor_id,
+    actorRole:  r.actor_role,
+    entityType: r.entity_type,
+    entityId:   r.entity_id,
+    metadata:   r.metadata,
+    createdAt:  new Date(r.created_at).getTime(),
+    status:     r.status,
+  }));
 }
-
-// ─── Mock data (used when Supabase is unavailable) ────────────────────────────
-
-const MOCK_AUDIT_LOGS: AuditEvent[] = [
-  { id: 'aud_1', action: 'auth.login',             actorRole: 'commander',           status: 'success', createdAt: Date.now() - 1000 * 60 * 2  },
-  { id: 'aud_2', action: 'inspection.submitted',   actorRole: 'inspection_officer',  status: 'success', createdAt: Date.now() - 1000 * 60 * 8, entityType: 'inspection', entityId: 'insp-001' },
-  { id: 'aud_3', action: 'hazard.escalated',       actorRole: 'safety_officer',      status: 'success', createdAt: Date.now() - 1000 * 60 * 15, entityType: 'hazard' },
-  { id: 'aud_4', action: 'report.submitted',       actorRole: 'engineering_officer', status: 'success', createdAt: Date.now() - 1000 * 60 * 22, entityType: 'report' },
-  { id: 'aud_5', action: 'personnel.role_changed', actorRole: 'admin',               status: 'success', createdAt: Date.now() - 1000 * 60 * 45, entityType: 'user' },
-  { id: 'aud_6', action: 'inspection.approved',    actorRole: 'director',            status: 'success', createdAt: Date.now() - 1000 * 60 * 60, entityType: 'inspection', entityId: 'insp-002' },
-  { id: 'aud_7', action: 'auth.login',             actorRole: 'auditor',             status: 'failure', createdAt: Date.now() - 1000 * 60 * 90 },
-  { id: 'aud_8', action: 'document.uploaded',      actorRole: 'engineering_officer', status: 'success', createdAt: Date.now() - 1000 * 60 * 120, entityType: 'document' },
-  { id: 'aud_9', action: 'project.updated',        actorRole: 'admin',               status: 'success', createdAt: Date.now() - 1000 * 60 * 180, entityType: 'project' },
-  { id: 'aud_10', action: 'auth.password_change',  actorRole: 'staff',               status: 'success', createdAt: Date.now() - 1000 * 60 * 240 },
-];

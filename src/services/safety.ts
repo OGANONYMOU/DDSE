@@ -214,29 +214,23 @@ export async function updateHazardWorkflow(
   });
 }
 
-// C-9: Close a corrective action with mandatory verifier
+// C-9: Close a corrective action with mandatory, server-enforced verification.
+// completed_by/verified_by/completed_at/verified_at are set server-side by a
+// database trigger from the caller's authenticated identity — not accepted
+// from the client — and the trigger rejects the close outright if the caller
+// is the same person who originally logged the corrective action.
 export async function closeCorrectiveAction(
   id: string,
   payload: {
-    completedBy:          string;
     verificationEvidence: string;
-    verifiedBy:           string;
     verificationNotes:    string;
   }
 ): Promise<void> {
-  if (!payload.verifiedBy) {
-    throw new Error('Corrective action closure requires a verifier. Set verified_by before closing.');
-  }
-
   const { error } = await supabase
     .from('hazard_corrective_actions')
     .update({
       status:                'resolved',
-      completed_by:          payload.completedBy,
-      completed_at:          new Date().toISOString(),
       verification_evidence: payload.verificationEvidence,
-      verified_by:           payload.verifiedBy,
-      verified_at:           new Date().toISOString(),
       verification_notes:    payload.verificationNotes,
     })
     .eq('id', id);
@@ -245,7 +239,6 @@ export async function closeCorrectiveAction(
   await logAuditEvent('hazard.corrective_action_closed', {
     entityType: 'hazard_corrective_action',
     entityId:   id,
-    metadata:   { verifiedBy: payload.verifiedBy },
   });
 }
 
