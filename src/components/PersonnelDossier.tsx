@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
 import { usePermission } from '../hooks/usePermission';
 import { CLEARANCE_LABELS, ROLE_CONFIGS, type RoleCode, type ClearanceLevel } from '../lib/rbac';
+import { getRankLabel, SERVICE_LABELS, SERVICE_ORDER, type MilitaryService } from '../lib/militaryRanks';
 import {
   listPersonnel, createPersonnel, updatePersonnelStatus, softDeletePersonnel,
   flagPersonnel, unflagPersonnel, getRegistrationFormOptions,
@@ -73,8 +74,7 @@ export default function PersonnelDossier() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canViewAll, canManage]);
 
-  const rankLabel = (code: string | null) =>
-    formOptions?.ranks.find((r) => r.code === code)?.label ?? code ?? 'Not on file';
+  const rankLabel = (code: string | null) => getRankLabel(code);
   const directorateLabel = (code: string) =>
     formOptions?.directorates.find((d) => d.code === code)?.name ?? code;
   const roleLabel = (code: string) => ROLE_CONFIGS[code as RoleCode]?.label ?? code;
@@ -442,7 +442,13 @@ export default function PersonnelDossier() {
                       className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500/40 focus:outline-none"
                     >
                       <option value="">Rank *</option>
-                      {formOptions?.ranks.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
+                      {SERVICE_ORDER.map((service) => (
+                        <optgroup key={service} label={SERVICE_LABELS[service]}>
+                          {(formOptions?.ranks ?? [])
+                            .filter((r) => (r.service as MilitaryService) === service)
+                            .map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
+                        </optgroup>
+                      ))}
                     </select>
                     <select
                       value={addForm.directorateCode}

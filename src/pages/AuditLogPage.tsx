@@ -17,10 +17,10 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   'auth.mfa_enroll':          'MFA Enrolled',
   'auth.password_change':     'Password Changed',
   'auth.session_extended':    'Session Extended',
-  'inspection.created':       'Inspection Created',
-  'inspection.submitted':     'Inspection Submitted',
-  'inspection.approved':      'Inspection Approved',
-  'inspection.rejected':      'Inspection Rejected',
+  'inspection.created':       'Evaluation Created',
+  'inspection.submitted':     'Evaluation Submitted',
+  'inspection.approved':      'Evaluation Approved',
+  'inspection.rejected':      'Evaluation Rejected',
   'report.created':           'Report Created',
   'report.submitted':         'Report Submitted',
   'report.rejected':          'Report Rejected',
@@ -33,7 +33,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   'hazard.corrective_action_closed':   'Corrective Action Closed',
   'hazard.escalated':         'Hazard Escalated',
   'hazard.resolved':          'Hazard Resolved',
-  'automation.inspection_flagged_overdue': 'Inspection Flagged Overdue',
+  'automation.inspection_flagged_overdue': 'Evaluation Flagged Overdue',
   'personnel.role_changed':   'Role Changed',
   'personnel.registered':     'Personnel Registered',
   'personnel.approved':       'Personnel Approved',
@@ -55,6 +55,15 @@ const CATEGORY_COLORS: Record<string, string> = {
   project:    'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
   document:   'text-teal-400 bg-teal-500/10 border-teal-500/20',
   system:     'text-red-400 bg-red-500/10 border-red-500/20',
+};
+
+// Audit event categories are derived from stored action prefixes
+// (e.g. 'inspection.created') which stay as-is in the database — only the
+// displayed label is renamed to the current "Evaluation" terminology.
+const CATEGORY_LABELS: Record<string, string> = {
+  all: 'all', auth: 'auth', inspection: 'evaluation', report: 'report',
+  hazard: 'hazard', personnel: 'personnel', project: 'project',
+  document: 'document', system: 'system',
 };
 
 function actionCategory(action: string): string {
@@ -152,7 +161,7 @@ export default function AuditLogPage() {
                 : 'border-slate-700/50 bg-slate-900/30 text-slate-500 hover:text-slate-300'
             }`}
           >
-            {cat}
+            {CATEGORY_LABELS[cat] ?? cat}
           </button>
         ))}
       </div>
@@ -217,7 +226,7 @@ export default function AuditLogPage() {
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className={`shrink-0 rounded border px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${catColor}`}>
-                      {cat}
+                      {CATEGORY_LABELS[cat] ?? cat}
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-[11px] font-bold text-white">

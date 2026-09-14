@@ -48,6 +48,32 @@ Deno.serve(withCors(async (req) => {
 
     const templateVersion = moduleData?.version ?? 1
 
+    // Evaluation-area questions can optionally be overridden per
+    // department/establishment/operation (module_target_templates). When no
+    // override exists for this target, the area's shared default is used —
+    // this is the common case.
+    let targetName: string | null = null
+    let effectiveTemplate = moduleData?.template ?? { sections: [] }
+
+    if (payload.targetId) {
+      const { data: targetRow } = await supabase
+        .from('evaluation_targets')
+        .select('id, name')
+        .eq('id', payload.targetId)
+        .maybeSingle()
+      targetName = targetRow?.name ?? null
+
+      const { data: overrideRow } = await supabase
+        .from('module_target_templates')
+        .select('template')
+        .eq('module_code', payload.moduleCode)
+        .eq('target_id', payload.targetId)
+        .maybeSingle()
+      if (overrideRow?.template?.sections?.length) {
+        effectiveTemplate = overrideRow.template
+      }
+    }
+
     const { data, error } = await supabase
       .from('inspections')
       .insert({
@@ -60,6 +86,8 @@ Deno.serve(withCors(async (req) => {
         subject_name:      payload.subjectName      || null,
         subject_reference: payload.subjectReference || null,
         project_id:        payload.projectId        || null,
+        target_id:         payload.targetId         || null,
+        target_name:       targetName,
         status:            'draft',
         created_by:        user.id,
         template_version:  templateVersion,  // I-15: locked at creation
@@ -76,7 +104,7 @@ Deno.serve(withCors(async (req) => {
     // Clone the module's question template into this inspection's own sections/items
     // so the officer sees the real evaluation checklist instead of a blank dossier.
     const templateSections: Array<{ title: string; items: Array<{ code: string; prompt: string; responseType: string; weight: number }> }> =
-      moduleData?.template?.sections ?? []
+      effectiveTemplate?.sections ?? []
 
     if (templateSections.length > 0) {
       const sectionRows = templateSections.map((section, sIdx) => ({

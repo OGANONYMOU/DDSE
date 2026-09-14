@@ -27,6 +27,7 @@ Deno.serve(withCors(async (req) => {
 
     const url = new URL(req.url)
     const moduleCode = url.searchParams.get('moduleCode')
+    const targetId = url.searchParams.get('targetId') // optional: per-target question override
 
     if (!moduleCode) {
       return new Response(JSON.stringify({ error: 'Missing moduleCode' }), {
@@ -55,9 +56,41 @@ Deno.serve(withCors(async (req) => {
       })
     }
 
+    // If a target was given, an override for this (module, target) pair takes
+    // precedence over the module's default template — falls back silently
+    // when no override row exists, so most (target, area) pairs simply use
+    // the shared area-level template with no extra admin work required.
+    if (targetId) {
+      const { data: override } = await supabase
+        .from('module_target_templates')
+        .select('template, version, updated_at, template_edit_granted')
+        .eq('module_code', moduleCode)
+        .eq('target_id', targetId)
+        .maybeSingle()
+
+      if (override) {
+        return new Response(JSON.stringify({
+          id: data.code,
+          moduleCode: data.code,
+          targetId,
+          title: data.title,
+          description: data.description ?? '',
+          classification: data.classification ?? 'general',
+          version: override.version ?? 1,
+          updatedAt: override.updated_at ? new Date(override.updated_at).getTime() : undefined,
+          template: override.template ?? { sections: [] },
+          templateEditGranted: override.template_edit_granted === true,
+          isTargetOverride: true,
+        }), {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+    }
+
     return new Response(JSON.stringify({
       id: data.code,
       moduleCode: data.code,
+      targetId: targetId || undefined,
       title: data.title,
       description: data.description ?? '',
       classification: data.classification ?? 'general',
@@ -65,6 +98,7 @@ Deno.serve(withCors(async (req) => {
       updatedAt: data.updated_at ? new Date(data.updated_at).getTime() : undefined,
       template: data.template ?? { sections: [] },
       templateEditGranted: data.template_edit_granted === true,
+      isTargetOverride: false,
     }), {
       headers: { 'Content-Type': 'application/json' },
     })

@@ -36,7 +36,7 @@ Deno.serve(withCors(async (req) => {
       .from('inspections')
       .select(
         `id, module_code, title, directorate_code, unit_code, status, created_by, created_at, updated_at,
-         final_score, risk_band,
+         final_score, risk_band, target_id, target_name,
          modules(code, title)`
       )
 
@@ -98,6 +98,8 @@ Deno.serve(withCors(async (req) => {
         completionPercent,
         directorateCode: insp.directorate_code,
         unitCode: insp.unit_code ?? '',
+        targetId: insp.target_id ?? null,
+        targetName: insp.target_name ?? null,
         createdBy: insp.created_by,
         createdAt: new Date(insp.created_at).getTime(),
         updatedAt: new Date(insp.updated_at ?? insp.created_at).getTime(),

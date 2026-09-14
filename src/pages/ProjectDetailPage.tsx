@@ -118,7 +118,7 @@ export default function ProjectDetailPage() {
       )}
 
       <DashboardSection
-        title="Recent Inspections"
+        title="Recent Evaluations"
         subtitle={`${detail.milestones.length} milestone${detail.milestones.length !== 1 ? 's' : ''} on record`}
       >
         <InspectionPreview inspections={inspections} />

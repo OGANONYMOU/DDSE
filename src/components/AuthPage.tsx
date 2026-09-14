@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Eye, EyeOff, Shield, User, Phone, Lock, Mail,
   ChevronDown, ChevronUp, Fingerprint, Building2, BadgeCheck,
@@ -10,7 +10,8 @@ import {
   completeSignIn,
   registerPersonnel,
   requestPasswordResetOTP,
-  verifyOTPAndResetPassword,
+  verifyPasswordResetOTP,
+  completePasswordReset,
 } from '../lib/api';
 import {
   assessPassword,
@@ -18,35 +19,14 @@ import {
   validatePhone,
   validateServiceNumber,
   validateRegistrationForm,
-  validateForgotForm,
+  validateForgotIdentifyForm,
+  validateNewPasswordForm,
   type RegistrationFields,
   type ForgotFields,
 } from '../lib/validation';
 import { MOCK_ACCOUNTS, type MockAccount } from '../lib/mockAuth';
+import { RANKS_BY_SERVICE, SERVICE_LABELS, SERVICE_ORDER } from '../lib/militaryRanks';
 import type { PlatformUser } from '../types/platform';
-
-// ─── Static data ─────────────────────────────────────────────────────────────
-
-const RANKS = [
-  { code: 'pte',   label: 'Private'               },
-  { code: 'lcpl',  label: 'Lance Corporal'         },
-  { code: 'cpl',   label: 'Corporal'               },
-  { code: 'sgt',   label: 'Sergeant'               },
-  { code: 'ssgt',  label: 'Staff Sergeant'         },
-  { code: 'wo',    label: 'Warrant Officer'        },
-  { code: 'mwo',   label: 'Master Warrant Officer' },
-  { code: 'awo',   label: 'Army Warrant Officer'   },
-  { code: '2lt',   label: 'Second Lieutenant'      },
-  { code: 'lt',    label: 'Lieutenant'             },
-  { code: 'capt',  label: 'Captain'                },
-  { code: 'maj',   label: 'Major'                  },
-  { code: 'ltcol', label: 'Lieutenant Colonel'     },
-  { code: 'col',   label: 'Colonel'                },
-  { code: 'brig',  label: 'Brigadier General'      },
-  { code: 'mgen',  label: 'Major General'          },
-  { code: 'ltgen', label: 'Lieutenant General'     },
-  { code: 'gen',   label: 'General'                },
-] as const;
 
 const DIRECTORATES = [
   { code: 'standard_evaluation', name: 'Standard & Evaluation' },
@@ -72,7 +52,7 @@ const EMPTY_OTP = '      '; // 6 spaces — one per digit slot
 
 // ─── View type ────────────────────────────────────────────────────────────────
 
-type View = 'sign_in' | 'register' | 'forgot_request' | 'forgot_verify';
+type View = 'sign_in' | 'register' | 'forgot_request' | 'forgot_otp' | 'forgot_reset' | 'forgot_success';
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -103,10 +83,28 @@ export default function AuthPage({
   const [showFCPw,      setShowFCPw]      = useState(false);
   const [otpValue,      setOtpValue]      = useState(EMPTY_OTP);
   const [pendingPhone,  setPendingPhone]  = useState('');
+  // Set only by a successful OTP verification response from the backend —
+  // never assigned true/false directly on the client. Its mere presence in
+  // state is not what gates the password step; every field it lets through
+  // is re-validated server-side by complete-password-reset using the
+  // token's own hash lookup, so a forged/stale value here simply fails
+  // there rather than granting access.
+  const [resetToken,    setResetToken]    = useState<string | null>(null);
 
   // Derived
   const regPwStrength    = assessPassword(reg.password);
   const forgotPwStrength = assessPassword(forgot.newPassword);
+
+  // Client-side belt-and-suspenders: the password-reset view is only ever
+  // reachable through handleForgotOtpVerify setting a real resetToken. If
+  // it's ever rendered without one (e.g. a future code path forgets to set
+  // it), bounce back to the start rather than show a form whose submit is
+  // guaranteed to fail server-side anyway.
+  useEffect(() => {
+    if (view === 'forgot_reset' && !resetToken) {
+      setView('forgot_request');
+    }
+  }, [view, resetToken]);
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -214,11 +212,11 @@ export default function AuthPage({
     }
   }
 
-  // ── Forgot: Step 1 — request OTP ──────────────────────────────────────────
+  // ── Forgot: Step 1 — identify account, request OTP ────────────────────────
 
   async function handleForgotRequest(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const errors = validateForgotForm(forgot);
+    const errors = validateForgotIdentifyForm(forgot);
     if (Object.keys(errors).length > 0) {
       setForgotErrs(errors);
       toast.error('Please correct the highlighted fields.');
@@ -233,21 +231,19 @@ export default function AuthPage({
       });
       setPendingPhone(forgot.phoneNumber);
       setOtpValue(EMPTY_OTP);
-      goToView('forgot_verify');
-      toast.success(`OTP sent to ***${forgot.phoneNumber.slice(-4)}.`);
+      goToView('forgot_otp');
+      toast.success(`If that account exists, an OTP was sent to ***${forgot.phoneNumber.slice(-4)}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not send OTP.');
-      setForgot(INIT_FORGOT);
-      setForgotErrs({});
       shake();
     } finally {
       setIsBusy(false);
     }
   }
 
-  // ── Forgot: Step 2 — verify OTP ───────────────────────────────────────────
+  // ── Forgot: Step 2 — verify OTP only (no password yet) ────────────────────
 
-  async function handleForgotVerify(e: React.FormEvent<HTMLFormElement>) {
+  async function handleForgotOtpVerify(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const otp = otpValue.replace(/ /g, '');
     if (otp.length < 6) {
@@ -257,21 +253,24 @@ export default function AuthPage({
     }
     setIsBusy(true);
     try {
-      await verifyOTPAndResetPassword({
+      // The backend — not this component — decides whether the OTP was
+      // correct. Success here means the response carried a fresh,
+      // server-issued resetToken; there is no other way to reach the
+      // password step.
+      const { resetToken: token } = await verifyPasswordResetOTP({
         serviceNumber: forgot.serviceNumber,
         phoneNumber:   pendingPhone,
         otp,
-        newPassword:   forgot.newPassword,
       });
-      toast.success('Password reset successfully. You can now sign in.');
-      setForgot(INIT_FORGOT);
+      setResetToken(token);
       setOtpValue(EMPTY_OTP);
-      setPendingPhone('');
-      goToView('sign_in');
+      goToView('forgot_reset');
+      toast.success('Code verified.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'OTP verification failed.');
       setOtpValue(EMPTY_OTP);
       shake();
+      // Stay on forgot_otp — do not advance.
     } finally {
       setIsBusy(false);
     }
@@ -286,7 +285,7 @@ export default function AuthPage({
         phoneNumber:   pendingPhone,
       });
       setOtpValue(EMPTY_OTP);
-      toast.success(`New OTP sent to ***${pendingPhone.slice(-4)}.`);
+      toast.success(`New OTP sent to ***${pendingPhone.slice(-4)}. The previous code no longer works.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not resend OTP.');
     } finally {
@@ -294,9 +293,65 @@ export default function AuthPage({
     }
   }
 
+  // ── Forgot: Step 3 — create new password (requires a verified resetToken) ─
+
+  async function handleForgotReset(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!resetToken) {
+      // Should be unreachable — the view guard below redirects before this
+      // form can even render without a token — but never trust that alone.
+      goToView('forgot_request');
+      return;
+    }
+    const errors = validateNewPasswordForm(forgot);
+    if (Object.keys(errors).length > 0) {
+      setForgotErrs(errors);
+      toast.error('Please correct the highlighted fields.');
+      shake();
+      return;
+    }
+    setIsBusy(true);
+    try {
+      await completePasswordReset({ resetToken, newPassword: forgot.newPassword });
+      setResetToken(null);
+      setForgot(INIT_FORGOT);
+      setForgotErrs({});
+      setPendingPhone('');
+      goToView('forgot_success');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not reset password.');
+      // The token may have expired or been consumed (e.g. by requesting a
+      // new OTP in another tab) — send the user back to start over rather
+      // than leave them stuck on a step that can no longer succeed.
+      setResetToken(null);
+      goToView('forgot_request');
+      shake();
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  const isForgotFlow = view === 'forgot_request' || view === 'forgot_verify';
+  const isForgotFlow = view === 'forgot_request' || view === 'forgot_otp' || view === 'forgot_reset' || view === 'forgot_success';
+  const showForgotStepHeader = view === 'forgot_request' || view === 'forgot_otp' || view === 'forgot_reset';
+  const FORGOT_STEP_INDEX: Record<'forgot_request' | 'forgot_otp' | 'forgot_reset', number> = {
+    forgot_request: 0, forgot_otp: 1, forgot_reset: 2,
+  };
+  const FORGOT_STEP_TITLE: Record<'forgot_request' | 'forgot_otp' | 'forgot_reset', string> = {
+    forgot_request: 'Identify Account',
+    forgot_otp:     'Enter Verification Code',
+    forgot_reset:   'Create New Password',
+  };
+  // forgot_reset has no meaningful "back" to forgot_otp — the OTP is
+  // already consumed (it can't be re-verified; see verify-password-reset),
+  // so re-showing that screen would just lead to a confusing failure.
+  // Back from there starts the whole request over instead.
+  const FORGOT_BACK_TARGET: Record<'forgot_request' | 'forgot_otp' | 'forgot_reset', View> = {
+    forgot_request: 'sign_in',
+    forgot_otp:     'forgot_request',
+    forgot_reset:   'forgot_request',
+  };
 
   return (
     <div
@@ -404,13 +459,14 @@ export default function AuthPage({
             )}
 
             {/* ── Forgot flow header — Back button + section title ─────── */}
-            {isForgotFlow && (
+            {showForgotStepHeader && (
               <div className="mb-5 flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() =>
-                    view === 'forgot_verify' ? goToView('forgot_request') : goToView('sign_in')
-                  }
+                  onClick={() => {
+                    if (view === 'forgot_reset') setResetToken(null);
+                    goToView(FORGOT_BACK_TARGET[view as 'forgot_request' | 'forgot_otp' | 'forgot_reset']);
+                  }}
                   className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.04] text-slate-400 transition-colors hover:border-sky-500/30 hover:text-sky-400"
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -418,20 +474,19 @@ export default function AuthPage({
 
                 <div className="flex-1">
                   <p className="text-[9px] font-semibold uppercase tracking-[0.32em] text-sky-400/60">
-                    {view === 'forgot_verify' ? 'Step 2 of 2' : 'Step 1 of 2'}
+                    Step {FORGOT_STEP_INDEX[view as 'forgot_request' | 'forgot_otp' | 'forgot_reset'] + 1} of 3
                   </p>
                   <p className="mt-0.5 text-sm font-bold text-white">
-                    {view === 'forgot_verify' ? 'Enter Verification Code' : 'Password Reset'}
+                    {FORGOT_STEP_TITLE[view as 'forgot_request' | 'forgot_otp' | 'forgot_reset']}
                   </p>
                 </div>
 
                 {/* Step indicator dots */}
                 <div className="flex gap-1.5">
-                  {[0, 1].map((i) => {
-                    const active =
-                      (i === 0 && view === 'forgot_request') ||
-                      (i === 1 && view === 'forgot_verify');
-                    const done   = i === 0 && view === 'forgot_verify';
+                  {[0, 1, 2].map((i) => {
+                    const currentIndex = FORGOT_STEP_INDEX[view as 'forgot_request' | 'forgot_otp' | 'forgot_reset'];
+                    const active = i === currentIndex;
+                    const done   = i < currentIndex;
                     return (
                       <div
                         key={i}
@@ -616,10 +671,14 @@ export default function AuthPage({
                       <option value="" disabled style={{ background: '#0d1117', color: '#64748b' }}>
                         Select rank...
                       </option>
-                      {RANKS.map((r) => (
-                        <option key={r.code} value={r.code} style={{ background: '#0d1117', color: '#f1f5f9' }}>
-                          {r.label}
-                        </option>
+                      {SERVICE_ORDER.map((service) => (
+                        <optgroup key={service} label={SERVICE_LABELS[service]} style={{ background: '#0d1117', color: '#94a3b8' }}>
+                          {RANKS_BY_SERVICE[service].map((r) => (
+                            <option key={r.code} value={r.code} style={{ background: '#0d1117', color: '#f1f5f9' }}>
+                              {r.label}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
                   </GlassField>
@@ -712,7 +771,7 @@ export default function AuthPage({
                 <p className="text-[11px] leading-5 text-slate-400">
                   Enter your service number and registered phone number.
                   A 6-digit OTP will be sent to verify your identity before
-                  changing your password.
+                  you can choose a new password.
                 </p>
 
                 <GlassField
@@ -756,61 +815,6 @@ export default function AuthPage({
                   />
                 </GlassField>
 
-                {/* Divider */}
-                <div className="flex items-center gap-3 py-0.5">
-                  <div className="h-px flex-1 bg-white/[0.06]" />
-                  <span className="text-[9px] font-medium uppercase tracking-[0.25em] text-slate-600">
-                    New Password
-                  </span>
-                  <div className="h-px flex-1 bg-white/[0.06]" />
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <GlassField
-                    label="New Password"
-                    icon={<KeyRound className="h-[15px] w-[15px] text-sky-400/55" />}
-                    suffix={<EyeToggle show={showFPw} onToggle={() => setShowFPw((v) => !v)} />}
-                    error={forgotErrs.newPassword}
-                  >
-                    <input
-                      className="flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600"
-                      type={showFPw ? 'text' : 'password'}
-                      placeholder="Min 8 chars"
-                      autoComplete="new-password"
-                      value={forgot.newPassword}
-                      onChange={(e) => setForgotField('newPassword', e.target.value)}
-                      onBlur={() => blurForgotField('newPassword')}
-                    />
-                  </GlassField>
-
-                  <GlassField
-                    label="Confirm Password"
-                    icon={<Lock className="h-[15px] w-[15px] text-sky-400/55" />}
-                    suffix={
-                      forgot.confirmPassword ? (
-                        forgot.newPassword === forgot.confirmPassword
-                          ? <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-400" />
-                          : <XCircle      className="h-4 w-4 flex-shrink-0 text-rose-400"    />
-                      ) : (
-                        <EyeToggle show={showFCPw} onToggle={() => setShowFCPw((v) => !v)} />
-                      )
-                    }
-                    error={forgotErrs.confirmPassword}
-                  >
-                    <input
-                      className="flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600"
-                      type={showFCPw ? 'text' : 'password'}
-                      placeholder="Repeat password"
-                      autoComplete="new-password"
-                      value={forgot.confirmPassword}
-                      onChange={(e) => setForgotField('confirmPassword', e.target.value)}
-                      onBlur={() => blurForgotField('confirmPassword')}
-                    />
-                  </GlassField>
-                </div>
-
-                {forgot.newPassword.length > 0 && <PasswordSection strength={forgotPwStrength} />}
-
                 <div className="pt-1">
                   <GlassButton busy={isBusy} icon={<MessageSquare className="h-4 w-4" />}>
                     Send OTP to Phone
@@ -820,8 +824,8 @@ export default function AuthPage({
             )}
 
             {/* ══ FORGOT — STEP 2: Verify OTP ═════════════════════════════ */}
-            {view === 'forgot_verify' && (
-              <form className="space-y-5" onSubmit={handleForgotVerify}>
+            {view === 'forgot_otp' && (
+              <form className="space-y-5" onSubmit={handleForgotOtpVerify}>
                 {/* Destination hint */}
                 <div
                   className="flex items-center gap-3 rounded-xl border border-sky-500/15 px-4 py-3"
@@ -853,7 +857,7 @@ export default function AuthPage({
 
                 <div className="pt-1">
                   <GlassButton busy={isBusy} icon={<Shield className="h-4 w-4" />}>
-                    Verify &amp; Reset Password
+                    Verify Code
                   </GlassButton>
                 </div>
 
@@ -871,6 +875,95 @@ export default function AuthPage({
                   </button>
                 </p>
               </form>
+            )}
+
+            {/* ══ FORGOT — STEP 3: Create New Password ═══════════════════ */}
+            {view === 'forgot_reset' && resetToken && (
+              <form className="space-y-4" onSubmit={handleForgotReset} noValidate>
+                <div
+                  className="flex items-center gap-3 rounded-xl border border-emerald-500/15 px-4 py-3"
+                  style={{ background: 'rgba(16,185,129,0.05)' }}
+                >
+                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-emerald-400/20 bg-emerald-500/10">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  </div>
+                  <p className="text-[11px] text-slate-300">
+                    Code verified. Choose a new password for your account.
+                  </p>
+                </div>
+
+                <GlassField
+                  label="New Password"
+                  icon={<KeyRound className="h-[15px] w-[15px] text-sky-400/55" />}
+                  suffix={<EyeToggle show={showFPw} onToggle={() => setShowFPw((v) => !v)} />}
+                  error={forgotErrs.newPassword}
+                >
+                  <input
+                    className="flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600"
+                    type={showFPw ? 'text' : 'password'}
+                    placeholder="Min 8 chars"
+                    autoComplete="new-password"
+                    value={forgot.newPassword}
+                    onChange={(e) => setForgotField('newPassword', e.target.value)}
+                    onBlur={() => blurForgotField('newPassword')}
+                  />
+                </GlassField>
+
+                {forgot.newPassword.length > 0 && <PasswordSection strength={forgotPwStrength} />}
+
+                <GlassField
+                  label="Confirm Password"
+                  icon={<Lock className="h-[15px] w-[15px] text-sky-400/55" />}
+                  suffix={
+                    forgot.confirmPassword ? (
+                      forgot.newPassword === forgot.confirmPassword
+                        ? <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-400" />
+                        : <XCircle      className="h-4 w-4 flex-shrink-0 text-rose-400"    />
+                    ) : (
+                      <EyeToggle show={showFCPw} onToggle={() => setShowFCPw((v) => !v)} />
+                    )
+                  }
+                  error={forgotErrs.confirmPassword}
+                >
+                  <input
+                    className="flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600"
+                    type={showFCPw ? 'text' : 'password'}
+                    placeholder="Repeat password"
+                    autoComplete="new-password"
+                    value={forgot.confirmPassword}
+                    onChange={(e) => setForgotField('confirmPassword', e.target.value)}
+                    onBlur={() => blurForgotField('confirmPassword')}
+                  />
+                </GlassField>
+
+                <div className="pt-1">
+                  <GlassButton busy={isBusy} icon={<KeyRound className="h-4 w-4" />}>
+                    Change Password
+                  </GlassButton>
+                </div>
+              </form>
+            )}
+
+            {/* ══ FORGOT — STEP 4: Success ═════════════════════════════════ */}
+            {view === 'forgot_success' && (
+              <div className="space-y-5 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-emerald-400/25 bg-emerald-500/10">
+                  <CheckCircle2 className="h-7 w-7 text-emerald-400" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">Your password has been changed successfully.</p>
+                  <p className="mt-1.5 text-[11px] leading-5 text-slate-400">
+                    You can now sign in with your new password.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => goToView('sign_in')}
+                  className="w-full rounded-xl border border-sky-500/25 bg-sky-500/10 py-3 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-500/15"
+                >
+                  Return to Login
+                </button>
+              </div>
             )}
 
             {/* Footer */}

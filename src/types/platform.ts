@@ -28,7 +28,7 @@ export interface ChallengePayload {
 }
 
 export interface RegistrationFormOptions {
-  ranks: Array<{ code: string; label: string; order: number }>;
+  ranks: Array<{ code: string; label: string; abbreviation: string; service: string; order: number }>;
   directorates: Array<{ _id: string; code: string; name: string }>;
   roles: Array<{ code: string; label: string; privileged: boolean }>;
 }
@@ -107,6 +107,16 @@ export interface ModuleDefinition {
   description: string;
 }
 
+export type EvaluationTargetCategory = 'dhq' | 'dhq_establishment' | 'jtf_operation';
+
+export interface EvaluationTarget {
+  id: string;
+  category: EvaluationTargetCategory;
+  code: string;
+  name: string;
+  displayOrder: number;
+}
+
 export interface PersonnelRecord {
   id:                  string;
   fullName:            string;
@@ -151,6 +161,8 @@ export interface ModuleTemplateDefinition extends ModuleDefinition {
   updatedAt?: number;
   template: InspectionTemplate;
   templateEditGranted?: boolean;
+  targetId?: string;
+  isTargetOverride?: boolean;
 }
 
 export interface InspectionSummary {
@@ -164,6 +176,8 @@ export interface InspectionSummary {
   completionPercent: number;
   directorateCode: string;
   unitCode: string;
+  targetId?: string | null;
+  targetName?: string | null;
   createdBy?: string;
   createdAt?: number;
   updatedAt: number;
@@ -179,6 +193,8 @@ export interface InspectionDetail {
     complianceBand: string;
     riskLevel: string;
     completionPercent: number;
+    targetId?: string | null;
+    targetName?: string | null;
   };
   sections: Array<{
     _id: string;

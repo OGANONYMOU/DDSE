@@ -70,7 +70,7 @@ export default function DashboardPage() {
   const statsConfig = [
     {
       key:   'active_inspections',
-      label: 'Active Inspections',
+      label: 'Active Evaluations',
       icon:  ClipboardCheck,
       tone:  'info' as const,
     },
@@ -195,7 +195,7 @@ export default function DashboardPage() {
             )}
           </DashboardSection>
 
-          <DashboardSection title="Platform Metrics" subtitle="Aggregate performance across projects, inspections and safety">
+          <DashboardSection title="Platform Metrics" subtitle="Aggregate performance across projects, evaluations and safety">
             <MetricGrid
               cols={4}
               metrics={analytics ? [
@@ -205,7 +205,7 @@ export default function DashboardPage() {
                 { label: 'Pending Reviews',       value: analytics.pendingReviews,     color: 'text-amber-400',   trend: 'DOWN',   note: 'Awaiting sign-off' },
                 { label: 'Open Reports',          value: analytics.openReports,        color: 'text-slate-300',   trend: 'STABLE', note: 'Draft / in review' },
                 { label: 'Total Assessments',     value: analytics.totalAssessments,   color: 'text-slate-300',   note: 'All evaluations' },
-                { label: 'Inspection Modules',    value: analytics.inspectionModules,  color: 'text-slate-300',   note: 'Active templates' },
+                { label: 'Evaluation Areas',      value: analytics.inspectionModules,  color: 'text-slate-300',   note: 'Active templates' },
                 { label: 'Registered Projects',   value: analytics.registeredProjects, color: 'text-slate-300',   note: 'All directorates' },
               ] : []}
             />

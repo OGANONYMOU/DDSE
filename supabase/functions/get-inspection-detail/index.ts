@@ -169,6 +169,8 @@ Deno.serve(withCors(async (req) => {
           riskLevel,
           completionPercent,
           directorateCode: inspection.directorate_code,
+          targetId: inspection.target_id ?? null,
+          targetName: inspection.target_name ?? null,
         },
         sections,
         findings: formattedFindings,

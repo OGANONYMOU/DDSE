@@ -27,7 +27,7 @@ Deno.serve(withCors(async (req) => {
       })
     }
 
-    const { moduleCode, grant } = await req.json()
+    const { moduleCode, grant, targetId } = await req.json()
     if (!moduleCode || typeof grant !== 'boolean') {
       return new Response(JSON.stringify({ error: 'Missing moduleCode or grant boolean' }), {
         status: 400,
@@ -56,25 +56,54 @@ Deno.serve(withCors(async (req) => {
       })
     }
 
-    const updates: Record<string, unknown> = {
-      template_edit_granted: grant,
-      template_edit_granted_by: grant ? user.id : null,
-      template_edit_granted_at: grant ? new Date().toISOString() : null,
-      updated_at: new Date().toISOString(),
-    }
+    let data: Record<string, unknown> | null = null
 
-    const { data, error } = await supabase
-      .from('modules')
-      .update(updates)
-      .eq('code', moduleCode)
-      .select('code, title, template_edit_granted, template_edit_granted_by, template_edit_granted_at')
-      .maybeSingle()
+    if (targetId) {
+      // Grant applies to a specific per-target question override row.
+      // The row may not exist yet (no override authored for this target
+      // yet) — create an empty one so the grant has something to attach to;
+      // it still falls back to the area's shared template until someone
+      // actually edits and saves it.
+      const { data: upserted, error: upsertError } = await supabase
+        .from('module_target_templates')
+        .upsert({
+          module_code: moduleCode,
+          target_id: targetId,
+          template_edit_granted: grant,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'module_code,target_id', ignoreDuplicates: false })
+        .select('module_code, target_id, template_edit_granted')
+        .maybeSingle()
 
-    if (error) {
-      return new Response(JSON.stringify({ error: error.message }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      })
+      if (upsertError) {
+        return new Response(JSON.stringify({ error: upsertError.message }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      data = upserted
+    } else {
+      const updates: Record<string, unknown> = {
+        template_edit_granted: grant,
+        template_edit_granted_by: grant ? user.id : null,
+        template_edit_granted_at: grant ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString(),
+      }
+
+      const { data: updated, error } = await supabase
+        .from('modules')
+        .update(updates)
+        .eq('code', moduleCode)
+        .select('code, title, template_edit_granted, template_edit_granted_by, template_edit_granted_at')
+        .maybeSingle()
+
+      if (error) {
+        return new Response(JSON.stringify({ error: error.message }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      data = updated
     }
 
     if (!data) {
@@ -88,11 +117,11 @@ Deno.serve(withCors(async (req) => {
     try {
       await supabase.from('audit_logs').insert({
         action: grant ? 'module.template_grant' : 'module.template_revoke',
-        entity_type: 'module',
-        entity_id: data.code,
+        entity_type: targetId ? 'module_target_template' : 'module',
+        entity_id: moduleCode,
         actor_id: user.id,
         actor_role: profile.role_code ?? null,
-        metadata: { module: data.code, title: data.title, granted: grant },
+        metadata: { module: moduleCode, targetId: targetId ?? null, granted: grant },
         created_at: new Date().toISOString(),
         status: 'success',
       }).throwOnError();

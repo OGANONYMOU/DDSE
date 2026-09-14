@@ -85,7 +85,7 @@ Deno.serve(withCors(async (req) => {
       })
     }
 
-    const { moduleCode, template } = await req.json()
+    const { moduleCode, template, targetId } = await req.json()
     if (!moduleCode) {
       return new Response(JSON.stringify({ error: 'Missing moduleCode' }), {
         status: 400,
@@ -119,29 +119,87 @@ Deno.serve(withCors(async (req) => {
 
     const cleanedTemplate = cleanTemplate(template)
 
-    const { data: currentModule, error: currentError } = await supabase
+    const { data: moduleRow, error: moduleError } = await supabase
       .from('modules')
-      .select('version, template_edit_granted')
+      .select('code, title, description, classification, version, template_edit_granted')
       .eq('code', moduleCode)
       .maybeSingle()
 
-    if (currentError) {
-      return new Response(JSON.stringify({ error: currentError.message }), {
+    if (moduleError) {
+      return new Response(JSON.stringify({ error: moduleError.message }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' },
       })
     }
 
-    if (!currentModule) {
+    if (!moduleRow) {
       return new Response(JSON.stringify({ error: 'Module not found' }), {
         status: 404,
         headers: { 'Content-Type': 'application/json' },
       })
     }
 
+    // targetId given → editing a per-(target, area) override instead of the
+    // area's shared default template. Same grant model, scoped to that row.
+    if (targetId) {
+      const { data: existingOverride } = await supabase
+        .from('module_target_templates')
+        .select('version, template_edit_granted')
+        .eq('module_code', moduleCode)
+        .eq('target_id', targetId)
+        .maybeSingle()
+
+      const granted = existingOverride?.template_edit_granted === true
+      if (profile.role_code === 'super_admin' && !granted && profile.is_platform_owner !== true) {
+        return new Response(JSON.stringify({ error: 'Editing this evaluation area for this target is not currently granted.' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+
+      const nextVersion = Number(existingOverride?.version ?? 0) + 1
+      const { data: savedOverride, error: overrideError } = await supabase
+        .from('module_target_templates')
+        .upsert({
+          module_code:            moduleCode,
+          target_id:              targetId,
+          template:                cleanedTemplate,
+          version:                 nextVersion,
+          template_edit_granted:   granted,
+          updated_at:               new Date().toISOString(),
+        }, { onConflict: 'module_code,target_id' })
+        .select('template, version, updated_at')
+        .single()
+
+      if (overrideError) {
+        return new Response(JSON.stringify({ error: overrideError.message }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+
+      return new Response(JSON.stringify({
+        success: true,
+        module: {
+          id: moduleRow.code,
+          moduleCode: moduleRow.code,
+          targetId,
+          title: moduleRow.title,
+          description: moduleRow.description ?? '',
+          classification: moduleRow.classification ?? 'general',
+          version: savedOverride.version,
+          updatedAt: savedOverride.updated_at ? new Date(savedOverride.updated_at).getTime() : undefined,
+          template: savedOverride.template ?? { sections: [] },
+          isTargetOverride: true,
+        },
+      }), {
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
     // Enforce server-side grant: platform owners can always update templates.
     // Super-admins must have `template_edit_granted` set true on the module.
-    if (profile.role_code === 'super_admin' && currentModule.template_edit_granted !== true && profile.is_platform_owner !== true) {
+    if (profile.role_code === 'super_admin' && moduleRow.template_edit_granted !== true && profile.is_platform_owner !== true) {
       return new Response(JSON.stringify({ error: 'Editing this module template is not currently granted.' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },
@@ -152,7 +210,7 @@ Deno.serve(withCors(async (req) => {
       .from('modules')
       .update({
         template: cleanedTemplate,
-        version: Number(currentModule.version ?? 1) + 1,
+        version: Number(moduleRow.version ?? 1) + 1,
         updated_at: new Date().toISOString(),
       })
       .eq('code', moduleCode)
@@ -184,6 +242,7 @@ Deno.serve(withCors(async (req) => {
         version: data.version ?? 1,
         updatedAt: data.updated_at ? new Date(data.updated_at).getTime() : undefined,
         template: data.template ?? { sections: [] },
+        isTargetOverride: false,
       },
     }), {
       headers: { 'Content-Type': 'application/json' },

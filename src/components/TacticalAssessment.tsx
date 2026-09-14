@@ -77,7 +77,10 @@ export default function TacticalAssessment({ detail, onChange }: TacticalAssessm
                 {statusLabel(detail.inspection.status)}
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">Dossier ID: {detail.inspection._id.split(':')[0].slice(0, 8)}</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Dossier ID: {detail.inspection._id.split(':')[0].slice(0, 8)}
+              {detail.inspection.targetName && <> · {detail.inspection.targetName}</>}
+            </p>
           </div>
 
           {canUseStatusFlow && flow?.next && (

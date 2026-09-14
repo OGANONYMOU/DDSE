@@ -32,7 +32,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: '/',              label: 'Dashboard',          icon: LayoutDashboard, end: true },
   { to: '/projects',      label: 'Projects',           icon: FolderKanban },
-  { to: '/inspections',   label: 'Inspections',        icon: ClipboardCheck },
+  { to: '/inspections',   label: 'Evaluations',        icon: ClipboardCheck },
   { to: '/safety',        label: 'Safety Assessments', icon: ShieldAlert },
   { to: '/reports',       label: 'Reports',            icon: FileBarChart2 },
   { to: '/personnel',     label: 'Personnel',          icon: Users, permission: 'personnel.view_all' },

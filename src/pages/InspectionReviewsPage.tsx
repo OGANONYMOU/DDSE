@@ -102,6 +102,7 @@ export default function InspectionReviewsPage() {
           completionPercent: Number(i.completionPercent ?? 0),
           directorateCode: String(i.directorateCode ?? ''),
           unitCode: String(i.unitCode ?? ''),
+          targetName: i.targetName ? String(i.targetName) : null,
           createdBy: i.createdBy ? String(i.createdBy) : undefined,
           createdAt: Number(i.createdAt ?? 0),
           updatedAt: Number(i.updatedAt ?? 0),
@@ -211,7 +212,7 @@ export default function InspectionReviewsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inspection Reviewing"
+        title="Evaluation Reviewing"
         subtitle="Submitted evaluations and reviewer decisions"
         action={
           <NavLink
@@ -320,6 +321,9 @@ export default function InspectionReviewsPage() {
                         </span>
                       </div>
                       <p className="mt-1.5 line-clamp-1 text-sm font-semibold text-white">{inspection.title}</p>
+                      {inspection.targetName && (
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500">{inspection.targetName}</p>
+                      )}
                       <div className="mt-2 flex items-center justify-between border-t border-slate-800/40 pt-2 text-xs text-slate-500">
                         <span className={`font-semibold ${scoreColor(inspection.scoreOverall)}`}>{inspection.scoreOverall}% score</span>
                         <span>{timeAgo(inspection.updatedAt)}</span>
@@ -348,7 +352,10 @@ export default function InspectionReviewsPage() {
                         {statusLabel(detail.inspection.status)}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">{detail.inspection.moduleCode}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {moduleTitleByCode[detail.inspection.moduleCode] ?? detail.inspection.moduleCode}
+                      {detail.inspection.targetName && <> · {detail.inspection.targetName}</>}
+                    </p>
                   </div>
                   {detail.inspection.status === 'submitted' && canReview && (
                     <button
@@ -521,7 +528,7 @@ export default function InspectionReviewsPage() {
               <ShieldCheck className="h-12 w-12 text-emerald-500/20" />
               <div>
                 <p className="text-sm font-semibold text-slate-400">Select an evaluation</p>
-                <p className="mt-1 text-sm text-slate-600">Submitted inspections appear in the review queue.</p>
+                <p className="mt-1 text-sm text-slate-600">Submitted evaluations appear in the review queue.</p>
               </div>
             </div>
           )}

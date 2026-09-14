@@ -79,18 +79,29 @@ export interface ForgotFields {
   confirmPassword: string;
 }
 
-export function validateForgotForm(form: ForgotFields): Record<string, string> {
+// Step 1 of forgot-password: identify the account. Password fields are
+// validated separately in validateNewPasswordForm, only reachable after OTP
+// verification succeeds — they must never gate sending the OTP.
+export function validateForgotIdentifyForm(form: Pick<ForgotFields, 'serviceNumber' | 'phoneNumber'>): Record<string, string> {
   const e: Record<string, string> = {};
 
   const snErr = validateServiceNumber(form.serviceNumber);
-  if (snErr)                                       e.serviceNumber   = snErr;
+  if (snErr) e.serviceNumber = snErr;
 
   const phErr = validatePhone(form.phoneNumber);
-  if (phErr)                                       e.phoneNumber     = phErr;
+  if (phErr) e.phoneNumber = phErr;
 
-  if (!assessPassword(form.newPassword).isValid)   e.newPassword     = 'Password does not meet all requirements.';
+  return e;
+}
 
-  if (form.newPassword !== form.confirmPassword)   e.confirmPassword = 'Passwords do not match.';
+// Step 3 of forgot-password: set the new password, only shown after a valid
+// reset authorization token has been issued by the backend.
+export function validateNewPasswordForm(form: Pick<ForgotFields, 'newPassword' | 'confirmPassword'>): Record<string, string> {
+  const e: Record<string, string> = {};
+
+  if (!assessPassword(form.newPassword).isValid) e.newPassword = 'Password does not meet all requirements.';
+
+  if (form.newPassword !== form.confirmPassword) e.confirmPassword = 'Passwords do not match.';
 
   return e;
 }

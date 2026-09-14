@@ -24,7 +24,7 @@ const TONE_CLASSES: Record<Action['tone'], { border: string; icon: string; hover
 
 const ACTIONS: Action[] = [
   {
-    label:       'New Inspection',
+    label:       'New Evaluation',
     description: 'Initialize an audit dossier',
     icon:        ClipboardPlus,
     to:          '/inspections',

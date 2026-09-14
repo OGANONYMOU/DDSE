@@ -2,9 +2,11 @@ import { supabase, serviceNumberToEmail, sessionExpiresAt, toPlatformUser } from
 import { checkSignInLimit, checkOtpRequestLimit, checkRegistrationLimit, formatRetryTime } from './rateLimiter';
 import { EVALUATION_TEMPLATES } from './evaluationTemplates';
 import { logAuditEvent } from '../services/auditLogger';
+import { MILITARY_RANKS } from './militaryRanks';
 import type {
   AnalyticsSummary,
   DashboardSummary,
+  EvaluationTarget,
   InspectionDetail,
   InspectionSummary,
   InspectionTemplate,
@@ -33,6 +35,21 @@ const DEV_MODULES: ModuleTemplateDefinition[] = EVALUATION_TEMPLATES.map((m) => 
     items: section.items.map((item) => ({ ...item })),
   })) },
 }));
+
+// Dev-mode mirror of supabase/migrations/20260914110000_evaluation_department_structure.sql
+// (evaluation_targets seed rows) — same category/code/name/order, no live DB needed.
+const DEV_TARGETS: EvaluationTarget[] = [
+  ...['DAPP', 'DOP', 'LOG', 'DHQ GAR', 'A&B', 'CIMIC DOT', 'DDMO', 'DDI', 'DNI', 'DSPONI', 'DES', 'DDSE']
+    .map((name, i) => ({ id: `dhq:${i}`, category: 'dhq' as const, code: name.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name, displayOrder: i + 1 })),
+  ...[
+    'DIA', 'DSA', 'DRDB', 'MPB', 'DICEN', 'AFN RADIO', 'DICON', 'Defence Simulation Centre',
+    'Defence Holdings', 'DHQ Medical Abuja', 'Defence Hospital Kano', 'DHQ Training', 'NDC', 'AFCSC', 'NARRC', 'NDA', 'DIC',
+  ].map((name, i) => ({ id: `dhq_establishment:${i}`, category: 'dhq_establishment' as const, code: name.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name, displayOrder: i + 1 })),
+  ...[
+    'Hadin Kai (NE)', 'FANSAN/AMMA (NIN)', 'OP ENDURING PEACE (PLATEAU)', 'OP WHIRL STROKE',
+    'OP ACCORD', 'OP DELTA STATE', 'OP UDOKA', 'OP AWATSE',
+  ].map((name, i) => ({ id: `jtf_operation:${i}`, category: 'jtf_operation' as const, code: name.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name, displayOrder: i + 1 })),
+];
 
 const RISK_BAND_FOR_SCORE = (score: number): { band: string; risk: string } => {
   if (score >= 90) return { band: 'A', risk: 'LOW' };
@@ -314,6 +331,8 @@ function devEdgeFunction<T>(functionName: string, options: EdgeFunctionOptions =
       return Promise.resolve(buildDevAnalytics() as unknown as T);
     case 'list-modules':
       return Promise.resolve(DEV_STATE.modules as unknown as T);
+    case 'list-evaluation-targets':
+      return Promise.resolve(DEV_TARGETS as unknown as T);
     case 'get-module-template': {
       const moduleCode = options.params?.moduleCode ?? '';
       const moduleDef = DEV_STATE.modules.find((module) => module.moduleCode === moduleCode || module.id === moduleCode);
@@ -348,8 +367,9 @@ function devEdgeFunction<T>(functionName: string, options: EdgeFunctionOptions =
     case 'list-pending-approvals':
       return Promise.resolve(DEV_STATE.approvals as unknown as T);
     case 'create-inspection': {
-      const body = options.body as { moduleCode: string; title: string; directorateCode: string };
+      const body = options.body as { moduleCode: string; title: string; directorateCode: string; targetId?: string };
       const id = createDevId('insp');
+      const targetName = body.targetId ? DEV_TARGETS.find((t) => t.id === body.targetId)?.name ?? null : null;
       const newInspection: InspectionSummary = {
         _id: id,
         title: body.title,
@@ -361,6 +381,8 @@ function devEdgeFunction<T>(functionName: string, options: EdgeFunctionOptions =
         completionPercent: 0,
         directorateCode: body.directorateCode,
         unitCode: 'Unit TBD',
+        targetId: body.targetId ?? null,
+        targetName,
         updatedAt: Date.now(),
       };
       DEV_STATE.inspections.unshift(newInspection);
@@ -614,22 +636,7 @@ export async function updateOwnProfile(userId: string, payload: { email?: string
 export async function getRegistrationFormOptions(): Promise<RegistrationFormOptions> {
   const { data: modules } = await supabase.from('modules').select('code, title');
   return {
-    ranks: [
-      { code: 'pte', label: 'Private', order: 1 },
-      { code: 'lcpl', label: 'Lance Corporal', order: 2 },
-      { code: 'cpl', label: 'Corporal', order: 3 },
-      { code: 'sgt', label: 'Sergeant', order: 4 },
-      { code: 'ssgt', label: 'Staff Sergeant', order: 5 },
-      { code: 'wo2', label: 'Warrant Officer II', order: 6 },
-      { code: 'wo1', label: 'Warrant Officer I', order: 7 },
-      { code: '2lt', label: 'Second Lieutenant', order: 8 },
-      { code: 'lt', label: 'Lieutenant', order: 9 },
-      { code: 'capt', label: 'Captain', order: 10 },
-      { code: 'maj', label: 'Major', order: 11 },
-      { code: 'ltcol', label: 'Lieutenant Colonel', order: 12 },
-      { code: 'col', label: 'Colonel', order: 13 },
-      { code: 'brig', label: 'Brigadier', order: 14 },
-    ],
+    ranks: MILITARY_RANKS,
     directorates: (modules ?? []).map((m: { code: string; title: string }) => ({
       _id: m.code,
       code: m.code,
@@ -751,10 +758,18 @@ export async function requestPasswordReset(serviceNumber: string) {
 }
 
 // ─── OTP-based password reset (Step 1 — send OTP) ────────────────────────────
-// Verifies that the service number + phone combo exists in the personnel table,
-// then calls the unauthenticated edge function `request-password-reset` which
-// generates a 6-digit OTP, stores a bcrypt hash in password_reset_tokens, and
-// dispatches an SMS via the configured provider (Twilio / Termii / etc.).
+// Calls the unauthenticated edge function `request-password-reset`, which is
+// the SOLE source of truth for account lookup + anti-enumeration: it always
+// returns success regardless of whether the service number exists, and does
+// the real existence/status check server-side (where it can be trusted).
+//
+// A client-side pre-check used to live here (querying user_profiles
+// directly). It always threw "account not found" for every single caller,
+// registered or not: user_profiles' RLS policies only permit reads when
+// auth.uid() IS NOT NULL, and a visitor on the forgot-password screen has no
+// session by definition. That made every password-reset attempt fail before
+// the OTP was ever requested. Removed — the edge function's own check is
+// both correct and already anti-enumeration-safe.
 export async function requestPasswordResetOTP(payload: {
   serviceNumber: string;
   phoneNumber:   string;
@@ -766,31 +781,14 @@ export async function requestPasswordResetOTP(payload: {
     throw new Error(`Too many OTP requests. Try again in ${formatRetryTime(otpLimit.retryAfterSeconds)}.`);
   }
 
-  // Client-side pre-check: anti-enumeration — give the same generic error
-  // regardless of whether the service number exists or the phone matches.
-  // The server-side edge function does the authoritative check.
-  const { data } = await supabase
-    .from('user_profiles')
-    .select('status')
-    .eq('service_number', payload.serviceNumber)
-    .maybeSingle();
-
-  if (!data) {
-    // Anti-enumeration: don't reveal whether the account exists.
-    // Delay response to mitigate timing attacks.
-    await new Promise((r) => setTimeout(r, 500));
-    throw new Error('If this service number is registered, an OTP has been sent to the associated phone number.');
-  }
-  if (data.status === 'pending')   throw new Error('Account pending approval. Contact your administrator.');
-  if (data.status === 'suspended') throw new Error('Account suspended. Contact your administrator.');
-
   // Delegate OTP generation + SMS dispatch + server-side rate limit enforcement
   // to the edge function. The edge function:
   //   1. Checks otp_rate_limits table (max 3 per 10min per phone)
   //   2. Locks the record if limit exceeded (locked_until)
   //   3. Records request_ip and request_device for abuse detection
-  //   4. Generates and stores the OTP hash
-  //   5. Dispatches SMS
+  //   4. Invalidates any still-live OTP from a prior request for this user
+  //   5. Generates and stores the new OTP hash
+  //   6. Dispatches SMS (if a real provider is configured — see report)
   const response = await fetch(`${SUPABASE_URL}/functions/v1/request-password-reset`, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -890,25 +888,51 @@ export async function unflagPersonnel(id: string) {
   if (error) throw error;
 }
 
-// ─── OTP-based password reset (Step 2 — verify OTP + update password) ────────
-// Sends the OTP and new password to the edge function `verify-password-reset`,
-// which checks the stored hash, updates the auth user's password via the
-// Supabase admin client (service role), and marks the token as used.
-export async function verifyOTPAndResetPassword(payload: {
+// ─── OTP-based password reset (Step 2 — verify OTP only) ─────────────────────
+// Verifies the OTP against the hash stored server-side. On success, the
+// edge function mints a short-lived, single-use "reset authorization token"
+// (distinct from the OTP) and returns it. That token — never a client-side
+// boolean — is what proves OTP verification happened, and is required by
+// completePasswordReset() below. The OTP does NOT set the password itself;
+// see requirement: "The frontend must NOT be trusted as proof the OTP was
+// verified."
+export async function verifyPasswordResetOTP(payload: {
   serviceNumber: string;
   phoneNumber:   string;
   otp:           string;
-  newPassword:   string;
-}): Promise<void> {
+}): Promise<{ resetToken: string }> {
   const response = await fetch(`${SUPABASE_URL}/functions/v1/verify-password-reset`, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
     body:    JSON.stringify(payload),
   });
 
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.resetToken) {
+    throw new Error(result.error || 'Invalid or expired OTP. Request a new one.');
+  }
+  return { resetToken: result.resetToken as string };
+}
+
+// ─── OTP-based password reset (Step 3 — set new password) ────────────────────
+// Takes ONLY the reset authorization token from verifyPasswordResetOTP and
+// the new password — no service number, no OTP. The edge function looks up
+// the user from the token itself (hashed server-side, single-use, expires
+// in 10 minutes), so this cannot be called to change an arbitrary account's
+// password without having verified that account's OTP first.
+export async function completePasswordReset(payload: {
+  resetToken:  string;
+  newPassword: string;
+}): Promise<void> {
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/complete-password-reset`, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify(payload),
+  });
+
   if (!response.ok) {
-    const err = await response.json().catch(() => ({ error: 'Verification failed.' }));
-    throw new Error(err.error || 'Invalid or expired OTP. Request a new one.');
+    const err = await response.json().catch(() => ({ error: 'Could not reset password.' }));
+    throw new Error(err.error || 'Reset session expired or already used. Please start over.');
   }
 }
 
@@ -970,30 +994,38 @@ export async function getModules() {
   return callEdgeFunction<Record<string, unknown>[]>('list-modules');
 }
 
-export async function getModuleTemplate(moduleCode: string): Promise<ModuleTemplateDefinition> {
+// Evaluation department/establishment/operation catalog (Step 1 of the
+// evaluation workflow) — grouped by category: dhq, dhq_establishment, jtf_operation.
+export async function listEvaluationTargets(): Promise<EvaluationTarget[]> {
+  return callEdgeFunction<EvaluationTarget[]>('list-evaluation-targets');
+}
+
+export async function getModuleTemplate(moduleCode: string, targetId?: string): Promise<ModuleTemplateDefinition> {
   return callEdgeFunction<ModuleTemplateDefinition>('get-module-template', {
-    params: { moduleCode },
+    params: targetId ? { moduleCode, targetId } : { moduleCode },
   });
 }
 
 export async function updateModuleTemplate(
   moduleCode: string,
-  template: InspectionTemplate
+  template: InspectionTemplate,
+  targetId?: string,
 ): Promise<ModuleTemplateDefinition> {
   const result = await callEdgeFunction<{ success: boolean; module: ModuleTemplateDefinition }>('update-module-template', {
     method: 'POST',
-    body: { moduleCode, template },
+    body: targetId ? { moduleCode, template, targetId } : { moduleCode, template },
   });
   return result.module;
 }
 
 export async function grantModuleEdit(
   moduleCode: string,
-  grant: boolean
+  grant: boolean,
+  targetId?: string,
 ) {
   return callEdgeFunction<{ success: boolean; module: Record<string, unknown> }>('grant-module-edit', {
     method: 'POST',
-    body: { moduleCode, grant },
+    body: targetId ? { moduleCode, grant, targetId } : { moduleCode, grant },
   });
 }
 
@@ -1007,6 +1039,7 @@ export async function createInspection(payload: {
   moduleCode: string;
   title: string;
   directorateCode: string;
+  targetId?: string;
   formationCode?: string;
   unitCode?: string;
   subjectName?: string;

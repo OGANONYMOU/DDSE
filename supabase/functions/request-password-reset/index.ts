@@ -19,6 +19,59 @@ function getClientIp(req: Request): string {
     ?? 'unknown'
 }
 
+// ── SMS dispatch ─────────────────────────────────────────────────────────
+// Real provider integration, selected via SMS_PROVIDER. Neither provider's
+// credentials are configured in this environment — see the accompanying
+// implementation report for exactly which env vars need to be set on the
+// Supabase project (Project Settings → Edge Functions → Secrets) before
+// this can actually deliver an SMS. Until then, dispatch() returns
+// { dispatched: false } and the OTP goes nowhere — this function does NOT
+// pretend delivery succeeded.
+type SmsResult = { dispatched: true } | { dispatched: false; reason: string }
+
+async function dispatchSms(toPhoneNumber: string, message: string): Promise<SmsResult> {
+  const provider = (Deno.env.get('SMS_PROVIDER') ?? '').toLowerCase()
+
+  if (provider === 'twilio') {
+    const sid   = Deno.env.get('TWILIO_ACCOUNT_SID')
+    const token = Deno.env.get('TWILIO_AUTH_TOKEN')
+    const from  = Deno.env.get('TWILIO_FROM_NUMBER')
+    if (!sid || !token || !from) {
+      return { dispatched: false, reason: 'SMS_PROVIDER=twilio but TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM_NUMBER are not fully set' }
+    }
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${btoa(`${sid}:${token}`)}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ To: toPhoneNumber, From: from, Body: message }),
+    })
+    if (!res.ok) return { dispatched: false, reason: `Twilio API returned ${res.status}: ${await res.text().catch(() => '')}` }
+    return { dispatched: true }
+  }
+
+  if (provider === 'termii') {
+    const apiKey   = Deno.env.get('TERMII_API_KEY')
+    const senderId = Deno.env.get('TERMII_SENDER_ID')
+    if (!apiKey || !senderId) {
+      return { dispatched: false, reason: 'SMS_PROVIDER=termii but TERMII_API_KEY/TERMII_SENDER_ID are not fully set' }
+    }
+    const res = await fetch('https://v3.api.termii.com/api/sms/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: apiKey, to: toPhoneNumber, from: senderId,
+        sms: message, type: 'plain', channel: 'generic',
+      }),
+    })
+    if (!res.ok) return { dispatched: false, reason: `Termii API returned ${res.status}: ${await res.text().catch(() => '')}` }
+    return { dispatched: true }
+  }
+
+  return { dispatched: false, reason: 'No SMS_PROVIDER configured (set SMS_PROVIDER to "twilio" or "termii" plus that provider\'s credentials)' }
+}
+
 async function checkAndIncrementRateLimit(phoneNumber: string, ip: string): Promise<{
   allowed: boolean;
   lockedUntil?: string;
@@ -135,6 +188,15 @@ Deno.serve(withCors(async (req: Request) => {
     )
   }
 
+  // Invalidate any still-live OTP from a prior request for this user before
+  // issuing a new one, so an old code (and any reset-authorization token
+  // already derived from it) stops working the moment a new one is sent.
+  await adminClient
+    .from('password_reset_tokens')
+    .update({ used_at: new Date().toISOString() })
+    .eq('user_id', profile.id)
+    .is('used_at', null)
+
   // Generate 6-digit OTP
   const otp  = Math.floor(100_000 + Math.random() * 900_000).toString()
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(otp + profile.id))
@@ -152,9 +214,19 @@ Deno.serve(withCors(async (req: Request) => {
     request_device: req.headers.get('user-agent') ?? 'unknown',
   })
 
-  // In production: dispatch SMS via Twilio/Termii here.
-  // For now, log the OTP in console (development only).
-  console.log(`[DEV] OTP for ${serviceNumber}: ${otp} (expires ${expiresAt})`)
+  const smsResult = await dispatchSms(
+    phoneNumber,
+    `Your DDSE password reset code is ${otp}. It expires in 10 minutes. If you didn't request this, ignore this message.`,
+  )
+
+  if (!smsResult.dispatched) {
+    // Do NOT surface this to the client as a distinct response — a
+    // provider-not-configured 503 here, vs. success:true for a
+    // non-existent account above, would itself be an enumeration oracle.
+    // Log it loudly server-side instead; this is the one place an operator
+    // can discover "OTPs are being generated but never delivered."
+    console.error(`[request-password-reset] OTP generated for service_number=${serviceNumber} but SMS was NOT delivered: ${smsResult.reason}`)
+  }
 
   return new Response(JSON.stringify({ success: true }), {
     status: 200, headers: { 'Content-Type': 'application/json' },

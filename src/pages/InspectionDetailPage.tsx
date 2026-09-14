@@ -130,7 +130,7 @@ export default function InspectionDetailPage() {
       }
       setResponses(existing);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not load inspection.');
+      toast.error(err instanceof Error ? err.message : 'Could not load evaluation.');
     } finally {
       if (showSpinner) setLoading(false);
     }
@@ -184,7 +184,7 @@ export default function InspectionDetailPage() {
       await saveDraft({
         type:    'inspection',
         entityId: id,
-        title:   `Inspection ${id} — offline response`,
+        title:   `Evaluation ${id} — offline response`,
         data:    { inspectionId: id, sectionId: activeSectionId, questionId, response },
       }).catch(() => {});
       return;
@@ -222,7 +222,7 @@ export default function InspectionDetailPage() {
     return (
       <div className="flex flex-col items-center justify-center py-32">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" />
-        <p className="mt-3 text-[11px] font-mono uppercase text-slate-600">Loading inspection…</p>
+        <p className="mt-3 text-[11px] font-mono uppercase text-slate-600">Loading evaluation…</p>
       </div>
     );
   }
@@ -231,11 +231,11 @@ export default function InspectionDetailPage() {
     return (
       <div className="flex flex-col items-center justify-center py-32 text-center">
         <ClipboardCheck className="h-12 w-12 text-slate-700" />
-        <h3 className="mt-4 text-sm font-bold uppercase tracking-widest text-slate-500">Inspection Not Found</h3>
-        <p className="mt-1 text-[11px] font-mono text-slate-700 uppercase">{id} does not match any inspection record</p>
+        <h3 className="mt-4 text-sm font-bold uppercase tracking-widest text-slate-500">Evaluation Not Found</h3>
+        <p className="mt-1 text-[11px] font-mono text-slate-700 uppercase">{id} does not match any evaluation record</p>
         <button type="button" onClick={() => navigate('/inspections')}
           className="mt-6 flex items-center gap-2 rounded-lg border border-sky-500/25 bg-sky-500/10 px-4 py-2 text-[11px] font-black uppercase tracking-wider text-sky-300 transition hover:bg-sky-500/15">
-          <ArrowLeft className="h-3.5 w-3.5" />Back to Inspections
+          <ArrowLeft className="h-3.5 w-3.5" />Back to Evaluations
         </button>
       </div>
     );
@@ -266,11 +266,11 @@ export default function InspectionDetailPage() {
       <div className="space-y-3">
         <button type="button" onClick={() => navigate('/inspections')}
           className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500 transition hover:text-slate-300">
-          <ArrowLeft className="h-3 w-3" />Inspections
+          <ArrowLeft className="h-3 w-3" />Evaluations
         </button>
         <PageHeader
           title={inspection.title}
-          subtitle={`${inspection.moduleCode}`}
+          subtitle={inspection.targetName ? `${inspection.moduleCode} · ${inspection.targetName}` : inspection.moduleCode}
           action={
             <div className="flex items-center gap-2">
               {/* I-15: Template version badge */}
@@ -337,7 +337,7 @@ export default function InspectionDetailPage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { label: 'Module',     value: inspection.moduleCode },
+          { label: 'Evaluation Area', value: inspection.moduleCode },
           { label: 'Risk Level', value: inspection.riskLevel, extraClass: RISK_COLOR[inspection.riskLevel] ?? '' },
           { label: 'Score',      value: `${inspection.scoreOverall}%` },
           { label: 'Status',     value: inspection.status },
@@ -448,7 +448,7 @@ export default function InspectionDetailPage() {
       ) : (
         <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800/60 bg-slate-950/40 text-center gap-2">
           <ClipboardCheck className="h-8 w-8 text-slate-700" />
-          <p className="text-[11px] font-mono uppercase text-slate-600">No sections available for this inspection</p>
+          <p className="text-[11px] font-mono uppercase text-slate-600">No sections available for this evaluation</p>
         </div>
       )}
     </div>

@@ -32,6 +32,14 @@ const MODULE_COLOR = {
   finding:    'text-amber-400',
 };
 
+const MODULE_LABEL = {
+  inspection: 'evaluation',
+  report:     'report',
+  hazard:     'hazard',
+  project:    'project',
+  finding:    'finding',
+};
+
 async function runSearch(query: string): Promise<SearchResult[]> {
   if (query.length < 2) return [];
   const q = `%${query}%`;
@@ -130,7 +138,7 @@ export default function GlobalSearch({ onClose }: Props) {
           <input
             ref={inputRef}
             type="text"
-            placeholder="Search inspections, reports, hazards, projects…"
+            placeholder="Search evaluations, reports, hazards, projects…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -162,7 +170,7 @@ export default function GlobalSearch({ onClose }: Props) {
                     <p className="text-[12px] font-bold text-white truncate">{r.title}</p>
                     <p className="mt-0.5 text-[10px] font-mono text-slate-500 uppercase">{r.subtitle}</p>
                   </div>
-                  <span className={`shrink-0 text-[9px] font-black uppercase ${color}`}>{r.module}</span>
+                  <span className={`shrink-0 text-[9px] font-black uppercase ${color}`}>{MODULE_LABEL[r.module]}</span>
                 </button>
               );
             })}

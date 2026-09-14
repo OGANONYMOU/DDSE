@@ -3,6 +3,7 @@ import { Settings, User, Lock, Bell, Shield, Terminal, ChevronDown, Loader2 } fr
 import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
 import { getClearanceLabel, getClearanceLevel, getRoleConfig } from '../lib/rbac';
+import { getRankLabel } from '../lib/militaryRanks';
 import { updateOwnProfile, updatePassword } from '../lib/api';
 
 type SectionKey = 'profile' | 'security' | 'notifications' | 'access' | 'tokens';
@@ -101,6 +102,7 @@ export default function SettingsPage() {
 
           <div className="border-t border-slate-800/40 pt-3 space-y-2">
             {[
+              { label: 'Rank',        value: getRankLabel(user.rankCode) },
               { label: 'Role',        value: roleConfig.label },
               { label: 'Clearance',   value: `L${clearanceLevel} · ${clearanceLabel}` },
               { label: 'Directorate', value: user.directorateCode },

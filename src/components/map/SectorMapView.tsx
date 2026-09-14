@@ -254,7 +254,7 @@ export default function SectorMapView() {
               {[
                 { label: 'Readiness Score', value: `${Math.round(selectedSector.avgScore)}%`, color: scoreToColor(selectedSector.avgScore) },
                 { label: 'Alert Level',      value: selectedSector.alertLevel, color: '#94a3b8' },
-                { label: 'Active Inspections', value: String(selectedSector.activeInspections), color: '#38bdf8' },
+                { label: 'Active Evaluations', value: String(selectedSector.activeInspections), color: '#38bdf8' },
                 { label: 'Critical Hazards',   value: String(selectedSector.criticalHazards),   color: selectedSector.criticalHazards > 0 ? '#ef4444' : '#10b981' },
               ].map((row) => (
                 <div key={row.label} className="flex items-center justify-between gap-2 border-b border-slate-800/30 pb-2 last:border-0">

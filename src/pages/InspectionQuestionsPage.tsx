@@ -3,17 +3,20 @@ import { Navigate, NavLink } from 'react-router-dom';
 import { Copy, FileQuestion, Layers3, Plus, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { getModuleTemplate, getModules, updateModuleTemplate, grantModuleEdit } from '../lib/api';
+import { getModuleTemplate, getModules, listEvaluationTargets, updateModuleTemplate, grantModuleEdit } from '../lib/api';
 import { hasPermission } from '../lib/rbac';
 import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/ui/PageHeader';
 import type {
+  EvaluationTarget,
   InspectionQuestionResponseType,
   InspectionTemplate,
   InspectionTemplateItem,
   ModuleDefinition,
   ModuleTemplateDefinition,
 } from '../types/platform';
+
+const DEFAULT_TARGET_VALUE = ''; // "" = the area's shared default template, not scoped to any one target
 
 const RESPONSE_TYPES: Array<{ value: InspectionQuestionResponseType; label: string }> = [
   { value: 'yes_no', label: 'Yes / No' },
@@ -61,11 +64,13 @@ export default function InspectionQuestionsPage() {
   const canView = hasPermission(user.roleCode, 'inspections.create') || isSuperAdmin;
   const [editingEnabled, setEditingEnabled] = useState(false);
   // Only super admins/platform owners can ever save template changes (enforced server-side too).
-  // Super admins must explicitly grant themselves editing per department first.
+  // Super admins must explicitly grant themselves editing per evaluation area (or per target scope) first.
   const canEdit = isSuperAdmin && editingEnabled;
 
   const [modules, setModules] = useState<ModuleDefinition[]>([]);
   const [selectedCode, setSelectedCode] = useState('');
+  const [targets, setTargets] = useState<EvaluationTarget[]>([]);
+  const [selectedTargetId, setSelectedTargetId] = useState(DEFAULT_TARGET_VALUE);
   const [moduleTemplate, setModuleTemplate] = useState<ModuleTemplateDefinition | null>(null);
   const [template, setTemplate] = useState<InspectionTemplate | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState('');
@@ -93,14 +98,17 @@ export default function InspectionQuestionsPage() {
       .finally(() => {
         if (!cancelled) setLoadingModules(false);
       });
+    listEvaluationTargets()
+      .then((rows) => { if (!cancelled) setTargets(rows); })
+      .catch((err: Error) => toast.error(err.message));
     return () => { cancelled = true; };
   }, []);
 
-  const loadTemplate = useCallback(async (moduleCode: string) => {
+  const loadTemplate = useCallback(async (moduleCode: string, targetId: string) => {
     if (!moduleCode) return;
     setLoadingTemplate(true);
     try {
-      const next = await getModuleTemplate(moduleCode);
+      const next = await getModuleTemplate(moduleCode, targetId || undefined);
       const cloned = cloneTemplate(next.template ?? { sections: [] });
       setModuleTemplate(next);
       setTemplate(cloned);
@@ -115,8 +123,8 @@ export default function InspectionQuestionsPage() {
   }, []);
 
   useEffect(() => {
-    void loadTemplate(selectedCode);
-  }, [selectedCode, loadTemplate]);
+    void loadTemplate(selectedCode, selectedTargetId);
+  }, [selectedCode, selectedTargetId, loadTemplate]);
 
   const activeSection = template?.sections[activeSectionIndex] ?? null;
   const currentSnapshot = useMemo(() => JSON.stringify(template ?? { sections: [] }), [template]);
@@ -194,12 +202,12 @@ export default function InspectionQuestionsPage() {
 
     setSaving(true);
     try {
-      const saved = await updateModuleTemplate(selectedCode, template);
+      const saved = await updateModuleTemplate(selectedCode, template, selectedTargetId || undefined);
       const cloned = cloneTemplate(saved.template);
       setModuleTemplate(saved);
       setTemplate(cloned);
       setSavedSnapshot(JSON.stringify(cloned));
-      toast.success('Inspection questions updated.');
+      toast.success('Evaluation questions updated.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save questions.');
     } finally {
@@ -212,8 +220,8 @@ export default function InspectionQuestionsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inspection Questions"
-        subtitle="Set and update evaluation templates"
+        title="Evaluation Questions"
+        subtitle="Set and update evaluation questions"
         action={
           <div className="flex gap-2">
             <NavLink
@@ -229,12 +237,12 @@ export default function InspectionQuestionsPage() {
                   const next = !editingEnabled;
                   const code = selectedCode || moduleTemplate?.moduleCode;
                   if (!code) {
-                    toast.error('No module selected');
+                    toast.error('No evaluation area selected');
                     return;
                   }
                   try {
                     // persist grant so server-side enforcement allows edits
-                    await grantModuleEdit(code, next);
+                    await grantModuleEdit(code, next, selectedTargetId || undefined);
                     setEditingEnabled(next);
                     toast.success(next ? 'Question editing enabled' : 'Question editing disabled');
                   } catch (err) {
@@ -264,7 +272,7 @@ export default function InspectionQuestionsPage() {
           <div className="rounded-xl border border-slate-800/60 bg-slate-950/70 p-4">
             <div className="mb-3 flex items-center justify-between">
               <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <Layers3 className="h-3.5 w-3.5" /> Departments
+                <Layers3 className="h-3.5 w-3.5" /> Evaluation Areas
               </p>
               <span className="text-xs text-slate-600">{modules.length}</span>
             </div>
@@ -295,6 +303,24 @@ export default function InspectionQuestionsPage() {
                 })}
               </div>
             )}
+          </div>
+
+          <div className="rounded-xl border border-slate-800/60 bg-slate-950/70 p-4">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Target scope</p>
+            <p className="mb-2 text-[11px] leading-5 text-slate-500">
+              Optional: give this evaluation area a different question set for one specific department, establishment or operation. Leave on default to edit the shared question set used by every target.
+            </p>
+            <select
+              value={selectedTargetId}
+              onChange={(e) => setSelectedTargetId(e.target.value)}
+              className="w-full rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-2 text-sm text-white outline-none focus:border-sky-500/40"
+              style={{ colorScheme: 'dark' }}
+            >
+              <option value={DEFAULT_TARGET_VALUE}>Default (applies to all targets)</option>
+              {targets.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
           </div>
 
           <div className="rounded-xl border border-slate-800/60 bg-slate-950/70 p-4">
@@ -345,7 +371,7 @@ export default function InspectionQuestionsPage() {
             <div className="border-b border-slate-800/60 p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-bold text-white">{moduleTemplate?.title ?? 'Select a department'}</p>
+                  <p className="text-sm font-bold text-white">{moduleTemplate?.title ?? 'Select an evaluation area'}</p>
                   <p className="mt-1 text-[11px] font-mono uppercase text-slate-500">
                     v{moduleTemplate?.version ?? 1} · {questionCount} questions
                   </p>

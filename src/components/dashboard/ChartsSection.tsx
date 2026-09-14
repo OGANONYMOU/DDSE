@@ -137,7 +137,7 @@ export default function ChartsSection({ severityDistribution, moduleSummaries }:
               Module Performance
             </h3>
             <p className="mt-0.5 text-[10px] font-mono text-slate-600 uppercase">
-              Inspections vs. average score per module
+              Evaluations vs. average score per module
             </p>
           </div>
           <ResponsiveContainer width="100%" height={180}>

@@ -16,7 +16,7 @@ export default function InspectionPreview({ inspections }: Props) {
     <div className="overflow-hidden rounded-xl border border-slate-800/60 bg-slate-950/70">
       {/* Column headers */}
       <div className="grid grid-cols-[1fr_60px_110px] gap-4 border-b border-slate-800/60 px-5 py-3 text-[9px] font-black uppercase tracking-[0.18em] text-slate-600">
-        <span>Inspection</span>
+        <span>Evaluation</span>
         <span>Score</span>
         <span>Status</span>
       </div>
@@ -26,7 +26,7 @@ export default function InspectionPreview({ inspections }: Props) {
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <ClipboardCheck className="h-8 w-8 text-slate-700" />
             <p className="mt-2 text-[11px] font-mono uppercase text-slate-600">
-              No inspections linked to this project
+              No evaluations linked to this project
             </p>
           </div>
         ) : (
