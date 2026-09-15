@@ -6,7 +6,7 @@ import { useParams, useNavigate, Navigate } from 'react-router-dom';
 import { ArrowLeft, ClipboardCheck, CheckCircle2, Tag, MessageSquare, ArrowRight, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { getInspectionDetail, saveInspectionResponse, transitionInspection } from '../lib/api';
+import { getInspectionDetail, getModules, saveInspectionResponse, transitionInspection } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { saveDraft } from '../lib/offlineSync';
@@ -110,6 +110,20 @@ export default function InspectionDetailPage() {
   const [responses,       setResponses]       = useState<Responses>({});
   const [activeSectionId, setActiveSectionId] = useState<string>('');
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [moduleTitleByCode, setModuleTitleByCode] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    getModules()
+      .then((mods) => {
+        const map: Record<string, string> = {};
+        for (const m of mods as Array<{ moduleCode?: string; code?: string; title?: string }>) {
+          const code = m.moduleCode ?? m.code;
+          if (code && m.title) map[code] = m.title;
+        }
+        setModuleTitleByCode(map);
+      })
+      .catch(() => {});
+  }, []);
 
   const loadDetail = useCallback(async (inspectionId: string, { showSpinner = false } = {}) => {
     if (showSpinner) setLoading(true);
@@ -274,7 +288,11 @@ export default function InspectionDetailPage() {
         </button>
         <PageHeader
           title={inspection.title}
-          subtitle={inspection.targetName ? `${inspection.moduleCode} · ${inspection.targetName}` : inspection.moduleCode}
+          subtitle={[
+            inspection.targetName,
+            moduleTitleByCode[inspection.moduleCode] ?? inspection.moduleCode,
+            activeSection?.title,
+          ].filter(Boolean).join(' → ')}
           action={
             <div className="flex items-center gap-2">
               {/* I-15: Template version badge */}

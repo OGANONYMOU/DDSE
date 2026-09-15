@@ -21,14 +21,19 @@ import { statusLabel, statusColor, scoreColor } from '../lib/inspectionStatus';
 import TacticalAssessment from '../components/TacticalAssessment';
 import PageHeader from '../components/ui/PageHeader';
 
-// The 8 canonical Evaluation Areas, in display order, per the DDSE evaluation
-// handbook. Other module rows (e.g. legacy 'magazine', 'jtf_readiness') may
-// still exist in the database for historical evaluations and stay browsable
-// in the list filter below, but only these 8 are offered when starting a
-// *new* evaluation.
+// The canonical Evaluation Areas offered when starting a *new* evaluation,
+// in display order, per the DDSE evaluation handbook. 'afsb_nda' and
+// 'civil_projects' already exist as fully-populated module rows (AFSB (NDA)
+// Selection Board / Civil Projects Monitoring) and are included here as the
+// existing home for AFSB and Civil Works evaluations. 'magazine' is
+// deliberately excluded — it is no longer a top-level area; its content now
+// lives under Armoury's "Magazine Management" sub-area. Other legacy module
+// rows (e.g. 'training_establishments', 'jtf_readiness') may still exist in
+// the database for historical evaluations, but are not offered here.
 const EVALUATION_AREA_CODES = [
   'general_security', 'personnel', 'hazard_safety', 'armoury',
   'equipment_serviceability', 'surveillance', 'threats', 'evaluation_plan',
+  'afsb_nda', 'civil_projects',
 ];
 
 const TARGET_CATEGORIES: Array<{ value: EvaluationTargetCategory; label: string }> = [
@@ -431,6 +436,7 @@ export default function InspectionsPage() {
               <TacticalAssessment
                 key={detail.inspection._id}
                 detail={detail}
+                moduleTitle={moduleTitleByCode[detail.inspection.moduleCode] ?? detail.inspection.moduleCode}
                 onChange={async () => {
                   const refreshed = await getInspectionDetail(detail.inspection._id);
                   setDetail(refreshed as InspectionDetail);
