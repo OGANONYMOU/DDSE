@@ -117,7 +117,11 @@ export default function InspectionDetailPage() {
       const d = await getInspectionDetail(inspectionId);
       const inspDetail = d as InspectionDetail;
       setDetail(inspDetail);
-      setActiveSectionId((current) => current || inspDetail.sections[0]?._id || '');
+      // Armoury requires an explicit sub-area pick before any questions show;
+      // other areas keep opening straight into their first section.
+      if (inspDetail.inspection.moduleCode !== 'armoury') {
+        setActiveSectionId((current) => current || inspDetail.sections[0]?._id || '');
+      }
       // Seed responses from existing DB data with correct type mapping (C-8)
       const existing: Responses = {};
       for (const section of inspDetail.sections) {
@@ -335,9 +339,8 @@ export default function InspectionDetailPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {[
-          { label: 'Evaluation Area', value: inspection.moduleCode },
           { label: 'Risk Level', value: inspection.riskLevel, extraClass: RISK_COLOR[inspection.riskLevel] ?? '' },
           { label: 'Score',      value: `${inspection.scoreOverall}%` },
           { label: 'Status',     value: inspection.status },

@@ -52,7 +52,7 @@ export default function InspectionsPage() {
   const [modules, setModules]          = useState<ModuleDefinition[]>([]);
   const [targets, setTargets]          = useState<EvaluationTarget[]>([]);
   const [inspections, setInspections]  = useState<InspectionSummary[]>([]);
-  const [activeModule, setActiveModule]= useState('');
+  const activeModule = '';
   const [selectedId, setSelectedId]   = useState<string | null>(null);
   const [detail, setDetail]            = useState<InspectionDetail | null>(null);
   const [loading, setLoading]          = useState(true);
@@ -261,37 +261,6 @@ export default function InspectionsPage() {
           <div className="lg:col-span-4 space-y-4">
             <div className="rounded-xl border border-slate-800/60 bg-slate-950/70 p-4 space-y-4">
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Evaluation Area</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveModule('')}
-                    className={`rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
-                      activeModule === ''
-                        ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                        : 'border border-transparent bg-slate-900/40 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    All Areas
-                  </button>
-                  {modules.map((mod) => (
-                    <button
-                      key={mod.moduleCode} type="button"
-                      onClick={() => setActiveModule(mod.moduleCode)}
-                      title={mod.title}
-                      className={`truncate rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
-                        activeModule === mod.moduleCode
-                          ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                          : 'border border-transparent bg-slate-900/40 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {mod.title}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="border-t border-slate-800/40 pt-4">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Start New Evaluation</p>
                   {wizardOpen && (
@@ -460,6 +429,7 @@ export default function InspectionsPage() {
           <div className="lg:col-span-8">
             {detail ? (
               <TacticalAssessment
+                key={detail.inspection._id}
                 detail={detail}
                 onChange={async () => {
                   const refreshed = await getInspectionDetail(detail.inspection._id);

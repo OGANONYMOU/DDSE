@@ -18,7 +18,11 @@ interface TacticalAssessmentProps {
 
 export default function TacticalAssessment({ detail, onChange }: TacticalAssessmentProps) {
   const { user } = useAuth();
-  const [activeSection, setActiveSection] = useState<string | null>(detail.sections[0]?._id ?? null);
+  // Armoury requires an explicit sub-area pick before any questions show;
+  // other evaluation areas keep opening straight into their first section.
+  const [activeSection, setActiveSection] = useState<string | null>(
+    detail.inspection.moduleCode === 'armoury' ? null : (detail.sections[0]?._id ?? null)
+  );
   const [expandedItem, setExpandedItem] = useState<string | null>(null);
   const [findingDraft, setFindingDraft] = useState<Record<string, { title: string; detail: string }>>({});
   const [correctiveDraft, setCorrectiveDraft] = useState('');
