@@ -435,6 +435,7 @@ export default function InspectionsPage() {
               <TacticalAssessment
                 key={detail.inspection._id}
                 detail={detail}
+                moduleTitle={moduleTitleByCode[detail.inspection.moduleCode] ?? detail.inspection.moduleCode}
                 onChange={async () => {
                   const refreshed = await getInspectionDetail(detail.inspection._id);
                   setDetail(refreshed as InspectionDetail);

@@ -14,9 +14,10 @@ import { useAuth } from '../context/AuthContext';
 interface TacticalAssessmentProps {
   detail: InspectionDetail;
   onChange: () => Promise<void> | void;
+  moduleTitle?: string;
 }
 
-export default function TacticalAssessment({ detail, onChange }: TacticalAssessmentProps) {
+export default function TacticalAssessment({ detail, onChange, moduleTitle }: TacticalAssessmentProps) {
   const { user } = useAuth();
   // Armoury requires an explicit sub-area pick before any questions show;
   // other evaluation areas keep opening straight into their first section.
@@ -75,6 +76,12 @@ export default function TacticalAssessment({ detail, onChange }: TacticalAssessm
       <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
+            {moduleTitle && (
+              <p className="mb-1 truncate text-[11px] font-semibold uppercase tracking-wide text-sky-400/80">
+                {moduleTitle}
+                {activeSection && <> → {detail.sections.find((s) => s._id === activeSection)?.title}</>}
+              </p>
+            )}
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-bold text-white">{detail.inspection.title}</h2>
               <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusColor(detail.inspection.status)}`}>
