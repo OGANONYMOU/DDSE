@@ -304,10 +304,10 @@ function ComposeModal({
             </div>
           </div>
 
-          {/* Target roles */}
+          {/* Target appointments */}
           <div>
             <label className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">
-              Target Roles
+              Target Appointments
             </label>
             <div className="flex flex-wrap gap-2">
               {ALL_ROLES.map((role) => (

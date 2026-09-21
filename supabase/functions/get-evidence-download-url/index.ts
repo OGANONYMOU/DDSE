@@ -25,6 +25,19 @@ Deno.serve(withCors(async (req) => {
       )
     }
 
+    // SECURITY FIX: Verify user has access to the evidence
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('role_code, directorate_code, is_platform_owner')
+      .eq('id', user.id)
+      .single()
+
+    if (!profile) {
+      return new Response(JSON.stringify({ error: 'User profile not found' }), {
+        status: 403, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+
     const url = new URL(req.url)
     const evidenceId = url.searchParams.get('evidenceId')
     const expiresIn = parseInt(url.searchParams.get('expiresIn') ?? '3600', 10)
@@ -38,7 +51,7 @@ Deno.serve(withCors(async (req) => {
 
     const { data: record, error: queryError } = await supabase
       .from('evidence')
-      .select('storage_path')
+      .select('storage_path, inspection_id')
       .eq('id', evidenceId)
       .single()
 
@@ -46,6 +59,33 @@ Deno.serve(withCors(async (req) => {
       return new Response(
         JSON.stringify({ error: 'Evidence not found' }),
         { status: 404, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // Check inspection access
+    const { data: inspection } = await supabase
+      .from('inspections')
+      .select('directorate_code, created_by')
+      .eq('id', record.inspection_id)
+      .single()
+
+    if (!inspection) {
+      return new Response(
+        JSON.stringify({ error: 'Inspection not found' }),
+        { status: 404, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // Only allow download if user is platform owner, admin, or has matching directorate
+    const hasAccess = profile.is_platform_owner ||
+                      ['platform_owner', 'super_admin', 'admin'].includes(profile.role_code) ||
+                      inspection.directorate_code === profile.directorate_code ||
+                      inspection.created_by === user.id
+
+    if (!hasAccess) {
+      return new Response(
+        JSON.stringify({ error: 'Access denied: you do not have permission to download this evidence' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
       )
     }
 

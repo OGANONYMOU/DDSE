@@ -109,38 +109,31 @@ export function validateNewPasswordForm(form: Pick<ForgotFields, 'newPassword' |
 // ─── Full registration form validator ────────────────────────────────────────
 
 export interface RegistrationFields {
-  fullName:        string;
-  email:           string;
-  serviceNumber:   string;
-  phoneNumber:     string;
-  rankCode:        string;
-  directorateCode: string;
-  password:        string;
-  confirmPassword: string;
+  fullName:             string;
+  email:                string;
+  serviceNumber:        string;
+  phoneNumber:          string;
+  rankCode:             string;
+  directorateCode:      string;
+  requestedAppointment?: string;
+  password:             string;
+  confirmPassword:      string;
 }
 
-export function validateRegistrationForm(
-  form: RegistrationFields
-): Record<string, string> {
+export function validateRegistrationForm(form: RegistrationFields): Record<string, string> {
   const e: Record<string, string> = {};
 
-  if (!form.fullName.trim())                       e.fullName        = 'Full name is required.';
-
+  if (!form.fullName.trim())                  e.fullName        = 'Full name is required.';
   const emailErr = validateEmail(form.email);
-  if (emailErr)                                    e.email           = emailErr;
-
+  if (emailErr)                               e.email           = emailErr;
   const snErr = validateServiceNumber(form.serviceNumber);
-  if (snErr)                                       e.serviceNumber   = snErr;
-
+  if (snErr)                                  e.serviceNumber   = snErr;
   const phErr = validatePhone(form.phoneNumber);
-  if (phErr)                                       e.phoneNumber     = phErr;
-
-  if (!form.rankCode)                              e.rankCode        = 'Rank is required.';
-  if (!form.directorateCode)                       e.directorateCode = 'Directorate is required.';
-
-  if (!assessPassword(form.password).isValid)      e.password        = 'Password does not meet all requirements.';
-
-  if (form.password !== form.confirmPassword)      e.confirmPassword = 'Passwords do not match.';
+  if (phErr)                                  e.phoneNumber     = phErr;
+  if (!form.rankCode)                         e.rankCode        = 'Rank is required.';
+  if (!form.directorateCode)                  e.directorateCode = 'Directorate is required.';
+  if (!assessPassword(form.password).isValid) e.password        = 'Password does not meet all requirements.';
+  if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match.';
 
   return e;
 }

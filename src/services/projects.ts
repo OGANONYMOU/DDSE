@@ -304,3 +304,70 @@ export async function updateProject(
 
   return dbToProject(data as Record<string, unknown>);
 }
+
+export async function uploadProjectDocumentRevision(params: {
+  projectId: string;
+  supersedesId: string;
+  file: File;
+  title: string;
+  docType: DocType;
+  uploaderId: string;
+  notes?: string;
+}): Promise<ProjectDocument> {
+  // Retrieve previous document to determine next revision number
+  const { data: prevDoc } = await supabase
+    .from('project_documents')
+    .select('revision')
+    .eq('id', params.supersedesId)
+    .single();
+
+  const nextRevision = (prevDoc?.revision ? Number(prevDoc.revision) : 1) + 1;
+  const timestamp = Date.now();
+  const safeName = params.file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const storagePath = `${params.projectId}/r${nextRevision}-${timestamp}-${safeName}`;
+
+  const buffer = await params.file.arrayBuffer();
+  const [{ error: uploadError }, sha256Hash] = await Promise.all([
+    supabase.storage.from('project-documents').upload(storagePath, buffer, { contentType: params.file.type }),
+    sha256Hex(buffer),
+  ]);
+  if (uploadError) throw uploadError;
+
+  const { data, error } = await supabase
+    .from('project_documents')
+    .insert({
+      project_id:    params.projectId,
+      title:         params.title,
+      doc_type:      params.docType,
+      file_name:     params.file.name,
+      file_path:     storagePath,
+      content_type:  params.file.type,
+      size_bytes:    params.file.size,
+      sha256_hash:   sha256Hash,
+      revision:      nextRevision,
+      supersedes_id: params.supersedesId,
+      uploaded_by:   params.uploaderId,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+
+  await logAuditEvent('document.revision_uploaded', {
+    entityType: 'project',
+    entityId:   params.projectId,
+    metadata:   { fileName: params.file.name, revision: nextRevision, supersedesId: params.supersedesId },
+  });
+
+  return dbToDocument(data as Record<string, unknown>);
+}
+
+export async function getProjectDocumentHistory(projectId: string, documentId: string): Promise<ProjectDocument[]> {
+  const { data, error } = await supabase
+    .from('project_documents')
+    .select('*')
+    .eq('project_id', projectId)
+    .order('revision', { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).map(dbToDocument);
+}

@@ -603,7 +603,7 @@ export async function updatePasswordAfterBootstrap(password: string) {
   const { error } = await supabase.auth.updateUser({ password });
   if (error) throw error;
   const { data } = await supabase.auth.getUser();
-  const user = toPlatformUser(data.user);
+  const user = await toPlatformUser(data.user);
   if (user) void logAuditEvent('auth.password_change', { actorId: user.id, actorRole: user.roleCode });
 }
 
@@ -614,7 +614,7 @@ export async function updatePassword(newPassword: string) {
   const { error } = await supabase.auth.updateUser({ password: newPassword });
   if (error) throw error;
   const { data } = await supabase.auth.getUser();
-  const user = toPlatformUser(data.user);
+  const user = await toPlatformUser(data.user);
   if (user) void logAuditEvent('auth.password_change', { actorId: user.id, actorRole: user.roleCode });
 }
 
@@ -653,14 +653,15 @@ export async function getRegistrationFormOptions(): Promise<RegistrationFormOpti
 }
 
 export async function registerPersonnel(payload: {
-  fullName:        string;
-  email:           string;
-  serviceNumber:   string;
-  phoneNumber:     string;
-  rankCode:        string;
-  directorateCode: string;
-  password:        string;
-  confirmPassword: string;
+  fullName:             string;
+  email:                string;
+  serviceNumber:        string;
+  phoneNumber:          string;
+  rankCode:             string;
+  directorateCode:      string;
+  requestedAppointment?: string;
+  password:             string;
+  confirmPassword:      string;
 }) {
   const regLimit = checkRegistrationLimit(payload.serviceNumber);
   if (!regLimit.allowed) {
@@ -683,18 +684,19 @@ export async function registerPersonnel(payload: {
     password: payload.password,
     options: {
       data: {
-        fullName:           payload.fullName,
-        email:              payload.email,       // real contact email stored in metadata
-        serviceNumber:      payload.serviceNumber,
-        phoneNumber:        payload.phoneNumber,
-        rankCode:           payload.rankCode,
-        directorateCode:    payload.directorateCode,
-        roleCode:           'staff',             // all public registrations start as staff
-        status:             'pending',
-        mfaRequired:        false,
-        mfaEnrolled:        false,
-        mustChangePassword: false,
-        isPlatformOwner:    false,
+        fullName:             payload.fullName,
+        email:                payload.email,       // real contact email stored in metadata
+        serviceNumber:        payload.serviceNumber,
+        phoneNumber:          payload.phoneNumber,
+        rankCode:             payload.rankCode,
+        directorateCode:      payload.directorateCode,
+        requestedAppointment: payload.requestedAppointment || '',
+        roleCode:             'staff',             // all public registrations start as staff
+        status:               'pending',
+        mfaRequired:          false,
+        mfaEnrolled:          false,
+        mustChangePassword:   false,
+        isPlatformOwner:      false,
       },
     },
   });
@@ -702,9 +704,11 @@ export async function registerPersonnel(payload: {
   if (error) throw error;
 
   if (data.user) {
+    // SECURITY FIX: Always set requested_role_code to 'staff' for public registrations
+    // This prevents any frontend manipulation from requesting privileged roles
     await supabase.from('registration_approvals').insert({
       user_id:             data.user.id,
-      requested_role_code: 'staff',
+      requested_role_code: 'staff', // Force staff role for all public registrations
       directorate_code:    payload.directorateCode,
     });
   }
@@ -732,8 +736,19 @@ export async function signIn(payload: { serviceNumber: string; password: string 
   if (error) throw error;
   if (!data.session || !data.user) throw new Error('Sign in failed.');
 
-  const user = toPlatformUser(data.user);
+  const user = await toPlatformUser(data.user);
   if (!user) throw new Error('Sign in failed — user profile incomplete.');
+
+  // SECURITY FIX: Prevent pending and suspended accounts from signing in
+  if (user.status === 'pending') {
+    throw new Error('Your registration is pending administrator approval. Please wait for approval before signing in.');
+  }
+  if (user.status === 'suspended') {
+    throw new Error('Your account has been suspended. Please contact your administrator.');
+  }
+  if (user.status === 'inactive') {
+    throw new Error('Your account is inactive. Please contact your administrator.');
+  }
 
   const sessionPayload: SessionPayload = {
     sessionToken: data.session.access_token,
@@ -943,7 +958,7 @@ export async function restoreSession() {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData?.user) return null;
 
-  const user = toPlatformUser(userData.user);
+  const user = await toPlatformUser(userData.user);
   if (!user) return null;
 
   return {
@@ -956,7 +971,7 @@ export async function signOut() {
   // Capture identity before signing out — the session (and therefore
   // auth.uid() for the audit_logs RLS check) is gone immediately after.
   const { data } = await supabase.auth.getUser();
-  const user = toPlatformUser(data.user);
+  const user = await toPlatformUser(data.user);
   if (user) {
     await logAuditEvent('auth.logout', { actorId: user.id, actorRole: user.roleCode });
   }

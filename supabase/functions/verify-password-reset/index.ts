@@ -61,10 +61,20 @@ Deno.serve(withCors(async (req: Request) => {
 
   const { data: profile } = await adminClient
     .from('user_profiles')
-    .select('id')
+    .select('id, phone_number')
     .eq('service_number', serviceNumber)
     .maybeSingle()
   if (!profile) return genericError()
+
+  // Defense in depth: verify phone ownership at OTP verification step too
+  const normalizePhone = (phone: string) => phone.replace(/[\s\-\(\)]/g, '').replace(/^\+234/, '0')
+  const registeredPhone = normalizePhone(profile.phone_number || '')
+  const submittedPhone = normalizePhone(phoneNumber)
+
+  if (registeredPhone !== submittedPhone) {
+    console.error(`[verify-password-reset] Phone mismatch for service_number=${serviceNumber}: registered=${registeredPhone}, submitted=${submittedPhone}`)
+    return genericError()
+  }
 
   const { data: token } = await adminClient
     .from('password_reset_tokens')

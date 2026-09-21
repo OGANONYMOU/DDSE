@@ -32,6 +32,9 @@ export interface Project {
   finalScore:           number | null;
   reason:               string | null;
   summary:              string | null;
+  findings?:            string;
+  observations?:        string;
+  recommendations?:     string;
   notes:                string | null;
   createdBy:            string;
   updatedBy:            string | null;
@@ -85,6 +88,7 @@ export interface ProjectDocument {
   revision:       number;
   supersedesId:   string | null;
   uploadedBy:     string;
+  uploadedByName?: string;
   createdAt:      string;
 }
 

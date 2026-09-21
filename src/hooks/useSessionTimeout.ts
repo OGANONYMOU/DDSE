@@ -68,7 +68,7 @@ export function useSessionTimeout(onExpired: () => void): SessionTimeoutState {
     if (data.session?.expires_at) {
       setExpiresAt(data.session.expires_at * 1000);
       setWarning(false);
-      const user = toPlatformUser(data.user);
+      const user = await toPlatformUser(data.user);
       if (user) void logAuditEvent('auth.session_extended', { actorId: user.id, actorRole: user.roleCode });
     }
   }, []);

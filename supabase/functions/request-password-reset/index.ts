@@ -170,7 +170,7 @@ Deno.serve(withCors(async (req: Request) => {
   // Verify user exists and phone matches
   const { data: profile } = await adminClient
     .from('user_profiles')
-    .select('id, status')
+    .select('id, status, phone_number')
     .eq('service_number', serviceNumber)
     .maybeSingle()
 
@@ -186,6 +186,20 @@ Deno.serve(withCors(async (req: Request) => {
       JSON.stringify({ error: 'Account is not active.' }),
       { status: 403, headers: { 'Content-Type': 'application/json' } }
     )
+  }
+
+  // CRITICAL SECURITY FIX: Verify phone ownership
+  // Normalize phone numbers for comparison (remove spaces, dashes, etc.)
+  const normalizePhone = (phone: string) => phone.replace(/[\s\-\(\)]/g, '').replace(/^\+234/, '0')
+  const registeredPhone = normalizePhone(profile.phone_number || '')
+  const submittedPhone = normalizePhone(phoneNumber)
+
+  if (registeredPhone !== submittedPhone) {
+    // Anti-enumeration: return same generic success as non-existent account
+    console.error(`[request-password-reset] Phone mismatch for service_number=${serviceNumber}: registered=${registeredPhone}, submitted=${submittedPhone}`)
+    return new Response(JSON.stringify({ success: true }), {
+      status: 200, headers: { 'Content-Type': 'application/json' },
+    })
   }
 
   // Invalidate any still-live OTP from a prior request for this user before

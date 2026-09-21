@@ -33,7 +33,9 @@ export type AuditAction =
   | 'project.updated'
   | 'project.created'
   | 'document.uploaded'
+  | 'document.revision_uploaded'
   | 'document.deleted'
+  | 'report.published'
   | 'system.emergency_lockdown'
   | 'system.config_changed'
   | 'automation.inspection_flagged_overdue';

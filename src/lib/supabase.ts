@@ -28,23 +28,49 @@ export function serviceNumberToEmail(serviceNumber: string) {
   return `${serviceNumber.trim().toLowerCase()}@internal.ddse.app`;
 }
 
-export function toPlatformUser(user: User | null): PlatformUser | null {
+export async function toPlatformUser(user: User | null): Promise<PlatformUser | null> {
   if (!user) return null;
-  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+
+  // SECURITY FIX: Always fetch authoritative user data from user_profiles table
+  // instead of relying on user metadata which can be manipulated
+  const { data: profile, error } = await supabase
+    .from('user_profiles')
+    .select('id, full_name, email, service_number, rank_code, role_code, directorate_code, status, mfa_required, mfa_enrolled, must_change_password, is_platform_owner')
+    .eq('id', user.id)
+    .single();
+
+  if (error || !profile) {
+    // Fallback to metadata only if profile doesn't exist yet (e.g., during initial registration)
+    const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+    return {
+      id:                 user.id,
+      fullName:           String(meta.fullName          ?? meta.full_name ?? ''),
+      email:              String(meta.email             ?? ''),
+      serviceNumber:      String(meta.serviceNumber     ?? user.email?.split('@')[0] ?? ''),
+      rankCode:           String(meta.rankCode          ?? ''),
+      roleCode:           String(meta.roleCode          ?? 'staff'),
+      directorateCode:    String(meta.directorateCode   ?? meta.directorate ?? ''),
+      status:             String(meta.status            ?? 'active'),
+      mfaRequired:        Boolean(meta.mfaRequired      ?? false),
+      mfaEnrolled:        Boolean(meta.mfaEnrolled      ?? false),
+      mustChangePassword: Boolean(meta.mustChangePassword ?? false),
+      isPlatformOwner:    Boolean(meta.isPlatformOwner  ?? false),
+    };
+  }
 
   return {
-    id:                 user.id,
-    fullName:           String(meta.fullName          ?? meta.full_name ?? ''),
-    email:              String(meta.email             ?? ''),
-    serviceNumber:      String(meta.serviceNumber     ?? user.email?.split('@')[0] ?? ''),
-    rankCode:           String(meta.rankCode          ?? ''),
-    roleCode:           String(meta.roleCode          ?? 'staff'),
-    directorateCode:    String(meta.directorateCode   ?? meta.directorate ?? ''),
-    status:             String(meta.status            ?? 'active'),
-    mfaRequired:        Boolean(meta.mfaRequired      ?? false),
-    mfaEnrolled:        Boolean(meta.mfaEnrolled      ?? false),
-    mustChangePassword: Boolean(meta.mustChangePassword ?? false),
-    isPlatformOwner:    Boolean(meta.isPlatformOwner  ?? false),
+    id:                 profile.id,
+    fullName:           profile.full_name,
+    email:              profile.email,
+    serviceNumber:      profile.service_number,
+    rankCode:           profile.rank_code,
+    roleCode:           profile.role_code,
+    directorateCode:    profile.directorate_code,
+    status:             profile.status,
+    mfaRequired:        profile.mfa_required,
+    mfaEnrolled:        profile.mfa_enrolled,
+    mustChangePassword: profile.must_change_password,
+    isPlatformOwner:    profile.is_platform_owner,
   };
 }
 

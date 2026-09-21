@@ -24,9 +24,18 @@ Deno.serve(withCors(async (req) => {
       })
     }
 
-    const { data, error } = await supabase
+    const url = new URL(req.url)
+    const targetGroup = url.searchParams.get('group') || url.searchParams.get('category')
+
+    let query = supabase
       .from('evaluation_targets')
       .select('id, category, code, name, display_order')
+
+    if (targetGroup) {
+      query = query.eq('category', targetGroup)
+    }
+
+    const { data, error } = await query
       .order('category', { ascending: true })
       .order('display_order', { ascending: true })
 

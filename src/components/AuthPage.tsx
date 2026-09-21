@@ -25,7 +25,7 @@ import {
   type ForgotFields,
 } from '../lib/validation';
 import { MOCK_ACCOUNTS, type MockAccount } from '../lib/mockAuth';
-import { RANKS_BY_SERVICE, SERVICE_LABELS, SERVICE_ORDER } from '../lib/militaryRanks';
+import { RANKS_BY_SERVICE, SERVICE_LABELS, SERVICE_ORDER, type MilitaryService } from '../lib/militaryRanks';
 import type { PlatformUser } from '../types/platform';
 
 const DIRECTORATES = [
@@ -75,6 +75,7 @@ export default function AuthPage({
   const [regErrs,   setRegErrs]   = useState<Record<string, string>>({});
   const [showRegPw, setShowRegPw] = useState(false);
   const [showCfmPw, setShowCfmPw] = useState(false);
+  const [selectedService, setSelectedService] = useState<MilitaryService | ''>('');
 
   // ── Forgot Password ───────────────────────────────────────────────────────
   const [forgot,        setForgot]        = useState(INIT_FORGOT);
@@ -200,11 +201,13 @@ export default function AuthPage({
       await registerPersonnel(reg);
       toast.success('Registration submitted. Await administrator approval before signing in.');
       setReg(INIT_REGISTER);
+      setSelectedService('');
       setRegErrs({});
       goToView('sign_in');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Registration failed.');
       setReg(INIT_REGISTER);
+      setSelectedService('');
       setRegErrs({});
       shake();
     } finally {
@@ -651,8 +654,36 @@ export default function AuthPage({
                   </GlassField>
                 </div>
 
-                {/* Row 3 — Rank + Directorate */}
+                {/* Row 3 — Service → Rank (Improved Flow) */}
                 <div className="grid gap-3 sm:grid-cols-2">
+                  <GlassField
+                    label="Service"
+                    icon={<Shield className="h-[15px] w-[15px] text-sky-400/55" />}
+                    suffix={
+                      <ChevronDown className="h-[15px] w-[15px] flex-shrink-0 text-slate-500 pointer-events-none" />
+                    }
+                  >
+                    <select
+                      className="flex-1 min-w-0 appearance-none bg-transparent text-sm text-white outline-none"
+                      style={{ colorScheme: 'dark' }}
+                      value={selectedService}
+                      onChange={(e) => {
+                        setSelectedService(e.target.value as MilitaryService);
+                        // Reset rank when service changes
+                        setRegField('rankCode', '');
+                      }}
+                    >
+                      <option value="" disabled style={{ background: '#0d1117', color: '#64748b' }}>
+                        Select service...
+                      </option>
+                      {SERVICE_ORDER.map((service) => (
+                        <option key={service} value={service} style={{ background: '#0d1117', color: '#f1f5f9' }}>
+                          {SERVICE_LABELS[service]}
+                        </option>
+                      ))}
+                    </select>
+                  </GlassField>
+
                   <GlassField
                     label="Rank"
                     icon={<Star className="h-[15px] w-[15px] text-sky-400/55" />}
@@ -667,18 +698,15 @@ export default function AuthPage({
                       value={reg.rankCode}
                       onChange={(e) => setRegField('rankCode', e.target.value)}
                       onBlur={() => blurRegField('rankCode')}
+                      disabled={!selectedService}
                     >
                       <option value="" disabled style={{ background: '#0d1117', color: '#64748b' }}>
-                        Select rank...
+                        {selectedService ? `Select ${SERVICE_LABELS[selectedService]} rank...` : 'Select service first'}
                       </option>
-                      {SERVICE_ORDER.map((service) => (
-                        <optgroup key={service} label={SERVICE_LABELS[service]} style={{ background: '#0d1117', color: '#94a3b8' }}>
-                          {RANKS_BY_SERVICE[service].map((r) => (
-                            <option key={r.code} value={r.code} style={{ background: '#0d1117', color: '#f1f5f9' }}>
-                              {r.label}
-                            </option>
-                          ))}
-                        </optgroup>
+                      {selectedService && RANKS_BY_SERVICE[selectedService].map((r) => (
+                        <option key={r.code} value={r.code} style={{ background: '#0d1117', color: '#f1f5f9' }}>
+                          {r.label}
+                        </option>
                       ))}
                     </select>
                   </GlassField>
@@ -708,6 +736,57 @@ export default function AuthPage({
                       ))}
                     </select>
                   </GlassField>
+                </div>
+
+                {/* Row 3b — Appointment Selection (Directorate -> Appointment) */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <GlassField
+                    label="Appointment"
+                    icon={<User className="h-[15px] w-[15px] text-sky-400/55" />}
+                    suffix={
+                      <ChevronDown className="h-[15px] w-[15px] flex-shrink-0 text-slate-500 pointer-events-none" />
+                    }
+                  >
+                    <select
+                      className="flex-1 min-w-0 appearance-none bg-transparent text-sm text-white outline-none"
+                      style={{ colorScheme: 'dark' }}
+                      value={reg.requestedAppointment?.startsWith('Other:') ? 'Other' : (reg.requestedAppointment || '')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === 'Other') {
+                          setRegField('requestedAppointment', 'Other:');
+                        } else {
+                          setRegField('requestedAppointment', val);
+                        }
+                      }}
+                    >
+                      <option value="" style={{ background: '#0d1117', color: '#64748b' }}>
+                        Select appointment (optional)...
+                      </option>
+                      <option value="Director DDSE" style={{ background: '#0d1117', color: '#f1f5f9' }}>Director DDSE</option>
+                      <option value="Deputy Director" style={{ background: '#0d1117', color: '#f1f5f9' }}>Deputy Director</option>
+                      <option value="Staff Officer 1 Projects" style={{ background: '#0d1117', color: '#f1f5f9' }}>Staff Officer Projects</option>
+                      <option value="Staff Officer 1 Inspections" style={{ background: '#0d1117', color: '#f1f5f9' }}>Staff Officer Inspection</option>
+                      <option value="Project Officer" style={{ background: '#0d1117', color: '#f1f5f9' }}>Project Officer</option>
+                      <option value="Inspection Officer" style={{ background: '#0d1117', color: '#f1f5f9' }}>Inspection Officer</option>
+                      <option value="Armoury Officer" style={{ background: '#0d1117', color: '#f1f5f9' }}>Armoury Officer</option>
+                      <option value="Other" style={{ background: '#0d1117', color: '#f1f5f9' }}>Other (specify)...</option>
+                    </select>
+                  </GlassField>
+
+                  {reg.requestedAppointment?.startsWith('Other') && (
+                    <GlassField
+                      label="Enter Appointment"
+                      icon={<User className="h-[15px] w-[15px] text-sky-400/55" />}
+                    >
+                      <input
+                        className="flex-1 min-w-0 bg-transparent text-sm text-white outline-none placeholder:text-slate-600"
+                        placeholder="Type appointment title..."
+                        value={reg.requestedAppointment.replace('Other:', '')}
+                        onChange={(e) => setRegField('requestedAppointment', `Other:${e.target.value}`)}
+                      />
+                    </GlassField>
+                  )}
                 </div>
 
                 {/* Row 4 — Passwords */}

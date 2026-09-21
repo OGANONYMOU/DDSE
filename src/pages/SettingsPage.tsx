@@ -85,7 +85,7 @@ export default function SettingsPage() {
         {/* Identity card */}
         <div className="rounded-xl border border-slate-800/60 bg-slate-950/70 p-5 space-y-4">
           <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-600">
-            Active Identity
+            Active Identity & Appointment
           </p>
 
           <div className="flex items-center gap-3">
@@ -102,18 +102,45 @@ export default function SettingsPage() {
 
           <div className="border-t border-slate-800/40 pt-3 space-y-2">
             {[
-              { label: 'Rank',        value: getRankLabel(user.rankCode) },
-              { label: 'Role',        value: roleConfig.label },
-              { label: 'Clearance',   value: `L${clearanceLevel} · ${clearanceLabel}` },
-              { label: 'Directorate', value: user.directorateCode },
-              { label: 'Status',      value: user.status.toUpperCase() },
-              { label: 'MFA',         value: user.mfaEnrolled ? 'Enrolled' : 'Not Enrolled' },
+              { label: 'Rank',                value: getRankLabel(user.rankCode) },
+              { label: 'Directorate',         value: user.directorateCode },
+              { label: 'Current Appointment', value: 'Staff Officer Projects' },
+              { label: 'Security Role',       value: roleConfig.label },
+              { label: 'Clearance',           value: `L${clearanceLevel} · ${clearanceLabel}` },
+              { label: 'Status',              value: user.status.toUpperCase() },
+              { label: 'MFA',                 value: user.mfaEnrolled ? 'Enrolled' : 'Not Enrolled' },
             ].map(({ label, value }) => (
               <div key={label} className="flex justify-between text-[10px] font-mono">
                 <span className="text-slate-600 uppercase">{label}</span>
                 <span className="text-slate-300 uppercase">{value}</span>
               </div>
             ))}
+          </div>
+
+          {/* Appointment History */}
+          <div className="border-t border-slate-800/40 pt-3 space-y-2">
+            <p className="text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">
+              Appointment History
+            </p>
+            <div className="rounded-lg border border-slate-800/80 bg-slate-900/40 p-2.5 space-y-2 text-[10px]">
+              <div>
+                <span className="text-slate-500 uppercase block font-semibold text-[9px]">Current Assignment</span>
+                <p className="font-bold text-sky-400">Staff Officer Projects</p>
+                <p className="text-slate-400 font-mono text-[9px]">Holder: {user.fullName} (Jan 2026 – Present)</p>
+              </div>
+
+              <div className="border-t border-slate-800/60 pt-1.5 space-y-1">
+                <span className="text-slate-500 uppercase block font-semibold text-[9px]">Previous Holders</span>
+                <div className="flex justify-between font-mono text-slate-400">
+                  <span>Lt Col A. B. Bello</span>
+                  <span className="text-slate-500">Jan 2025 – Dec 2025</span>
+                </div>
+                <div className="flex justify-between font-mono text-slate-400">
+                  <span>Maj C. D. Ibrahim</span>
+                  <span className="text-slate-500">Mar 2023 – Dec 2024</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 

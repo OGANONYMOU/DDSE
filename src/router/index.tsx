@@ -30,6 +30,11 @@ const BroadcastPage        = lazy(() => import('../pages/BroadcastPage'));
 // Phase 12 — Platform Ecosystem
 const SystemHealthPage     = lazy(() => import('../pages/SystemHealthPage'));
 
+// Phase 9 — Committee Records
+const CommitteeRecordsPage = lazy(() => import('../pages/CommitteeRecordsPage'));
+
+const PublicReportPage     = lazy(() => import('../pages/PublicReportPage'));
+
 function Lazy({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 }
@@ -41,6 +46,10 @@ interface RouterOptions {
 
 export function createAppRouter({ user, onLogout }: RouterOptions) {
   return createBrowserRouter([
+    {
+      path: '/public/reports/:slug',
+      element: <Lazy><PublicReportPage /></Lazy>,
+    },
     {
       path:    '/',
       element: <AppShell user={user} onLogout={onLogout} />,
@@ -76,6 +85,18 @@ export function createAppRouter({ user, onLogout }: RouterOptions) {
             <Lazy>
               <RouteGuard permission="audit.view">
                 <AuditLogPage />
+              </RouteGuard>
+            </Lazy>
+          ),
+        },
+
+        // ── Phase 9 — Committee Records ──────────────────────────────────────
+        {
+          path: 'committees',
+          element: (
+            <Lazy>
+              <RouteGuard permission="personnel.view_all">
+                <CommitteeRecordsPage />
               </RouteGuard>
             </Lazy>
           ),

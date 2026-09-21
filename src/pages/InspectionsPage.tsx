@@ -21,20 +21,18 @@ import { statusLabel, statusColor, scoreColor } from '../lib/inspectionStatus';
 import TacticalAssessment from '../components/TacticalAssessment';
 import PageHeader from '../components/ui/PageHeader';
 
-// The 8 canonical Evaluation Areas, in display order, per the DDSE evaluation
-// handbook. Other module rows (e.g. legacy 'magazine', 'jtf_readiness') may
+// PHASE 6 UPDATE: Evaluation areas are now database-driven using the
+// modules table hierarchy (parent_code, is_selectable, display_order).
+// The hardcoded EVALUATION_AREA_CODES is replaced with database queries.
+// Other module rows (e.g. legacy 'magazine', 'jtf_readiness') may
 // still exist in the database for historical evaluations and stay browsable
-// in the list filter below, but only these 8 are offered when starting a
-// *new* evaluation.
-const EVALUATION_AREA_CODES = [
-  'general_security', 'personnel', 'hazard_safety', 'armoury',
-  'equipment_serviceability', 'surveillance', 'threats', 'evaluation_plan',
-];
+// in the list filter below, but only is_selectable=true modules are offered
+// when starting a *new* evaluation.
 
 const TARGET_CATEGORIES: Array<{ value: EvaluationTargetCategory; label: string }> = [
-  { value: 'dhq',               label: 'DHQ' },
+  { value: 'dhq',               label: 'DHQ Departments' },
   { value: 'dhq_establishment', label: 'DHQ Establishments' },
-  { value: 'jtf_operation',     label: 'JTF / DHQ-Led Operations' },
+  { value: 'jtf_operation',     label: 'DHQ-Led Operations' },
 ];
 
 function timeAgo(ts: number): string {
@@ -77,6 +75,10 @@ export default function InspectionsPage() {
       title:          String(m.title ?? m.label ?? ''),
       classification: String(m.classification ?? 'general'),
       description:    String(m.description ?? ''),
+      // PHASE 6: Add hierarchy fields
+      parentCode:     String(m.parent_code ?? ''),
+      isSelectable:    Boolean(m.is_selectable ?? true),
+      displayOrder:   Number(m.display_order ?? 0),
     })) as ModuleDefinition[];
 
     setModules(normalized);
@@ -122,10 +124,12 @@ export default function InspectionsPage() {
     [modules],
   );
 
+  // PHASE 6: Use database-driven evaluation areas instead of hardcoded list
+  // Only show selectable modules ordered by display_order
   const evaluationAreas = useMemo(
-    () => EVALUATION_AREA_CODES
-      .map((code) => modules.find((m) => m.moduleCode === code))
-      .filter((m): m is ModuleDefinition => Boolean(m)),
+    () => modules
+      .filter((m) => m.isSelectable !== false) // Default to true if not set
+      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0)),
     [modules],
   );
 

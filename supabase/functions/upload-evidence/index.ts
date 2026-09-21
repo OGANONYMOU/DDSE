@@ -37,6 +37,44 @@ Deno.serve(withCors(async (req) => {
       })
     }
 
+    // SECURITY FIX: Verify user has access to the inspection
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('role_code, directorate_code, is_platform_owner')
+      .eq('id', user.id)
+      .single()
+
+    if (!profile) {
+      return new Response(JSON.stringify({ error: 'User profile not found' }), {
+        status: 403, headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    // Check inspection access
+    const { data: inspection } = await supabase
+      .from('inspections')
+      .select('directorate_code, created_by')
+      .eq('id', inspectionId)
+      .single()
+
+    if (!inspection) {
+      return new Response(JSON.stringify({ error: 'Inspection not found' }), {
+        status: 404, headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    // Only allow upload if user is platform owner, admin, or has matching directorate
+    const hasAccess = profile.is_platform_owner ||
+                      ['platform_owner', 'super_admin', 'admin'].includes(profile.role_code) ||
+                      inspection.directorate_code === profile.directorate_code ||
+                      inspection.created_by === user.id
+
+    if (!hasAccess) {
+      return new Response(JSON.stringify({ error: 'Access denied: you do not have permission to upload evidence for this inspection' }), {
+        status: 403, headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
     const contentType = req.headers.get('content-type') ?? ''
 
     let inspectionId: string

@@ -105,6 +105,10 @@ export interface ModuleDefinition {
   title: string;
   classification: string;
   description: string;
+  // PHASE 6: Hierarchy fields for database-driven evaluation areas
+  parentCode?: string;
+  isSelectable?: boolean;
+  displayOrder?: number;
 }
 
 export type EvaluationTargetCategory = 'dhq' | 'dhq_establishment' | 'jtf_operation';

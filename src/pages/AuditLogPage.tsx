@@ -41,7 +41,9 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   'project.updated':          'Project Updated',
   'project.created':          'Project Created',
   'document.uploaded':        'Document Uploaded',
+  'document.revision_uploaded':'Document Revision Uploaded',
   'document.deleted':         'Document Deleted',
+  'report.published':         'Report Published to DHQ Website',
   'system.emergency_lockdown':'Emergency Lockdown',
   'system.config_changed':    'Config Changed',
 };
