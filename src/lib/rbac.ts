@@ -77,6 +77,10 @@ export type Permission =
   // Audit
   | 'audit.view'
   | 'audit.verify'
+  // Policies Archive
+  | 'policies.view'
+  | 'policies.upload'
+  | 'policies.delete'
   // Workflow
   | 'approval.register'
   | 'approval.submit'
@@ -124,6 +128,7 @@ const ALL_PERMISSIONS: Permission[] = [
   'armoury.monitor', 'armoury.inspect', 'armoury.access_logs',
   'logistics.monitor', 'logistics.track',
   'audit.view', 'audit.verify',
+  'policies.view', 'policies.upload', 'policies.delete',
   'approval.register', 'approval.submit',
   'tasks.view_assigned', 'tasks.submit', 'notifications.access',
 ];
@@ -172,6 +177,7 @@ export const ROLE_CONFIGS: Record<RoleCode, RoleConfig> = {
       'reports.strategic', 'reports.departmental', 'reports.view_finalized',
       'commanders.manage',
       'audit.view', 'audit.verify',
+      'policies.view', 'policies.upload', 'policies.delete',
       'approval.register',
       'system.audit_logs',
       'tasks.view_assigned', 'notifications.access',
@@ -196,6 +202,7 @@ export const ROLE_CONFIGS: Record<RoleCode, RoleConfig> = {
       'logistics.monitor', 'logistics.track',
       'safety.conduct',
       'engineering.assess',
+      'policies.view', 'policies.upload',
       'approval.register', 'approval.submit',
       'tasks.view_assigned', 'notifications.access',
     ],
@@ -214,6 +221,7 @@ export const ROLE_CONFIGS: Record<RoleCode, RoleConfig> = {
       'personnel.view_all',
       'inspections.create', 'inspections.view_all',
       'reports.departmental', 'reports.submit',
+      'policies.view', 'policies.upload', 'policies.delete',
       'approval.register', 'approval.submit',
       'notifications.access', 'tasks.view_assigned', 'tasks.submit',
     ],
@@ -331,6 +339,7 @@ export const ROLE_CONFIGS: Record<RoleCode, RoleConfig> = {
     clearanceLevel: 4,
     permissions: [
       'audit.view', 'audit.verify',
+      'policies.view',
       'reports.view_finalized',
       'inspections.view_all',
       'data.classified',

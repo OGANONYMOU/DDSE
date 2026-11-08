@@ -16,6 +16,7 @@ import {
   ScrollText,
   Radio,
   HeartPulse,
+  Archive,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getClearanceLabel, getClearanceLevel, getRoleConfig, hasPermission, type Permission } from '../lib/rbac';
@@ -35,6 +36,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/inspections',   label: 'Evaluations',        icon: ClipboardCheck },
   { to: '/safety',        label: 'Safety Assessments', icon: ShieldAlert },
   { to: '/reports',       label: 'Reports',            icon: FileBarChart2 },
+  { to: '/policies-archive', label: 'Policies Archive', icon: Archive, permission: 'policies.view' },
   { to: '/personnel',     label: 'Personnel',          icon: Users, permission: 'personnel.view_all' },
   // Phase 11 — Enterprise modules
   { to: '/broadcasts',    label: 'Broadcasts',         icon: Radio },

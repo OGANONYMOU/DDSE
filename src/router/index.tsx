@@ -33,6 +33,9 @@ const SystemHealthPage     = lazy(() => import('../pages/SystemHealthPage'));
 // Phase 9 — Committee Records
 const CommitteeRecordsPage = lazy(() => import('../pages/CommitteeRecordsPage'));
 
+// Policies Archive
+const PoliciesArchivePage  = lazy(() => import('../pages/PoliciesArchivePage'));
+
 const PublicReportPage     = lazy(() => import('../pages/PublicReportPage'));
 
 function Lazy({ children }: { children: React.ReactNode }) {
@@ -97,6 +100,28 @@ export function createAppRouter({ user, onLogout }: RouterOptions) {
             <Lazy>
               <RouteGuard permission="personnel.view_all">
                 <CommitteeRecordsPage />
+              </RouteGuard>
+            </Lazy>
+          ),
+        },
+
+        // ── Policies Archive ─────────────────────────────────────────────────
+        {
+          path: 'policies-archive',
+          element: (
+            <Lazy>
+              <RouteGuard permission="policies.view">
+                <PoliciesArchivePage />
+              </RouteGuard>
+            </Lazy>
+          ),
+        },
+        {
+          path: 'policieds-archive',
+          element: (
+            <Lazy>
+              <RouteGuard permission="policies.view">
+                <PoliciesArchivePage />
               </RouteGuard>
             </Lazy>
           ),

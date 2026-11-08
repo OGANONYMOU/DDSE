@@ -29,6 +29,32 @@ describe('RBAC — hasPermission', () => {
     expect(hasPermission('inspection_officer', 'inspections.approve_major')).toBe(false);
     expect(hasPermission('inspection_officer', 'inspections.approve_local')).toBe(false);
   });
+
+  it('high-level roles have policy archive access according to military rank', () => {
+    // Supreme Command & Executive Directorate
+    expect(hasPermission('platform_owner', 'policies.view')).toBe(true);
+    expect(hasPermission('super_admin', 'policies.view')).toBe(true);
+    expect(hasPermission('director', 'policies.view')).toBe(true);
+    expect(hasPermission('commander', 'policies.view')).toBe(true);
+    expect(hasPermission('admin', 'policies.view')).toBe(true);
+    expect(hasPermission('auditor', 'policies.view')).toBe(true);
+
+    // Upload permission
+    expect(hasPermission('director', 'policies.upload')).toBe(true);
+    expect(hasPermission('commander', 'policies.upload')).toBe(true);
+    expect(hasPermission('admin', 'policies.upload')).toBe(true);
+    expect(hasPermission('auditor', 'policies.upload')).toBe(false);
+
+    // Delete permission restricted to executive command and admins
+    expect(hasPermission('director', 'policies.delete')).toBe(true);
+    expect(hasPermission('admin', 'policies.delete')).toBe(true);
+    expect(hasPermission('commander', 'policies.delete')).toBe(false);
+    expect(hasPermission('auditor', 'policies.delete')).toBe(false);
+
+    // Staff and field officers have no policy management access
+    expect(hasPermission('staff', 'policies.view')).toBe(false);
+    expect(hasPermission('inspection_officer', 'policies.view')).toBe(false);
+  });
 });
 
 describe('RBAC — canAccessDeck', () => {
