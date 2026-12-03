@@ -3,6 +3,7 @@
 import { supabase } from '../lib/supabase';
 import type { Project, ProjectDetail, ProjectFilter, ProjectMilestone, ProjectDocument, ProjectRiskFlag, ProjectReview, BudgetCategory, DocType } from '../types/projects';
 import { logAuditEvent } from './auditLogger';
+import { shouldUseMockProjects, listMockProjects, getMockProjectDetail } from './mockProjects';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -108,6 +109,8 @@ function dbToReview(row: Record<string, unknown>): ProjectReview {
 // ─── Queries ─────────────────────────────────────────────────────────────────
 
 export async function listProjects(filter: ProjectFilter = {}): Promise<Project[]> {
+  if (await shouldUseMockProjects()) return listMockProjects(filter);
+
   let query = supabase
     .from('projects')
     .select('*')
@@ -139,6 +142,8 @@ export async function getProject(id: string): Promise<Project | null> {
 }
 
 export async function getProjectDetail(id: string): Promise<ProjectDetail | null> {
+  if (await shouldUseMockProjects()) return getMockProjectDetail(id);
+
   const [projectResult, milestonesResult, budgetResult, docsResult, risksResult, reviewsResult] =
     await Promise.all([
       supabase.from('projects').select('*').eq('id', id).maybeSingle(),

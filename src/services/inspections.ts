@@ -3,6 +3,7 @@
 // This service provides direct Supabase queries for lightweight, non-edge-function consumers.
 
 import { supabase } from '../lib/supabase';
+import { shouldUseMockProjects, listMockProjectInspections } from './mockProjects';
 
 export interface InspectionRow {
   id:                 string;
@@ -57,6 +58,7 @@ export async function listInspectionRows(filter: InspectionFilter = {}): Promise
 }
 
 export async function listInspectionsByProject(projectId: string): Promise<InspectionRow[]> {
+  if (await shouldUseMockProjects()) return listMockProjectInspections(projectId);
   return listInspectionRows({ projectId });
 }
 
